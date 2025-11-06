@@ -29,20 +29,18 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
   }
 
   Future<void> _saveUser() async {
-    // Validasi form dulu
     if (_formKey.currentState!.validate()) {
       setState(() => _isLoading = true);
-
-      // Ambil nilai dari controller
       final maxTotal = int.tryParse(_maxTotalDevicesController.text) ?? 1;
 
-      final success = await _dataService.createNewUser(
+      final success = await _dataService.register(
         _usernameController.text,
         _emailController.text,
         _passwordController.text,
         _maxPrimaryDevices.toInt(),
-        maxTotal, // Gunakan nilai dari textfield
+        maxTotal,
       );
+
 
       setState(() => _isLoading = false);
 

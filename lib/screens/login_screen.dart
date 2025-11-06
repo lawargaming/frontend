@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../models/tenant.dart';
+import '../models/pengguna.dart';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
-
+import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
+import 'create_owner_screen.dart';
+import 'user_dashboard_screen.dart';
+import 'pin_lock_screen.dart';
 import '../services/api_service.dart';
-import '../models/profile.dart';
+import '../models/akun.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -20,132 +25,229 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String _loadingMessage = 'Logging in...';
 
-  final ApiService _dataService = ApiService(); // Dengan ini
+  final ApiService _dataService = ApiService();
+  final _storage = const FlutterSecureStorage();
 
   @override
   void initState() {
     super.initState();
-    _emailController.text = 'admin.doe@example.com';
-    _passwordController.text = 'password';
+    // TODO: Hapus kredensial hardcode ini
+    _emailController.text = 'nordu@gmail.com';
+    _passwordController.text = '123';
   }
 
-  Future<Map<String, String>> _getDeviceInfo() async {
-    // ... (kode _getDeviceInfo tetap sama)
-    final deviceInfo = DeviceInfoPlugin();
-    String deviceId = 'unknown';
-    String deviceModel = 'unknown';
-    try {
-      if (kIsWeb) {
-        final webInfo = await deviceInfo.webBrowserInfo;
-        deviceId = 'web-${webInfo.vendor ?? ''}-${webInfo.userAgent ?? ''}';
-        deviceModel = webInfo.browserName.name;
-      } else if (Platform.isAndroid) {
-        final androidInfo = await deviceInfo.androidInfo;
-        deviceId = androidInfo.id;
-        deviceModel = '${androidInfo.manufacturer} ${androidInfo.model}';
-      } else if (Platform.isIOS) {
-        final iosInfo = await deviceInfo.iosInfo;
-        deviceId = iosInfo.identifierForVendor ?? 'unknown-ios';
-        deviceModel = iosInfo.name;
-      }
-    } catch (e) {
-      print('Failed to get device info: $e');
-    }
-    return {'deviceId': deviceId, 'deviceModel': deviceModel};
-  }
 
   Future<void> _login() async {
-    if (_formKey.currentState!.validate()) {
-      setState(() {
-        _isLoading = true;
-        _loadingMessage = 'Authenticating...';
-      });
+    if (!_formKey.currentState!.validate()) return;
 
-      final email = _emailController.text;
-      final password = _passwordController.text;
-      final Profile? userProfile = await _dataService.login(email, password);
+    final email = _emailController.text;
+    final password = _passwordController.text;
 
-      if (userProfile != null) {
-        setState(() => _loadingMessage = 'Getting device info...');
-        final deviceInfo = await _getDeviceInfo();
+    if (kDebugMode) {
+      print('==================================================');
+      print('[Debug] LoginScreen: Data yang akan dikirim ke API:');
+      print('[Debug] LoginScreen: Email dari Controller: $email');
+      print('[Debug] LoginScreen: Password dari Controller: $password');
+      print('==================================================');
+    }
+    // --- AKHIR DEBUG TAMBAHAN ---
 
-        // PERUBAHAN: deviceModel tidak lagi dikirim
-        await _dataService.registerDeviceOnLogin(
-          userProfile.uniqueID,
-          deviceInfo['deviceId']!,
-          // deviceInfo['deviceModel']!, // Hapus argumen ini
-        );
+    if (kDebugMode) {
+      print('[Debug] LoginScreen: Memulai _login()');
+    }
 
-        final updatedProfile = await _dataService.getProfileById(userProfile.uniqueID);
+    setState(() {
+      _isLoading = true;
+      _loadingMessage = 'Authenticating...';
+    });
 
-        if (mounted) {
-          if (updatedProfile!.role == 'admin') {
-            Navigator.of(context).pushReplacementNamed('/admin_dashboard');
-          } else {
+    try {
+      final Akun updatedProfile = await _dataService.login(email, password);
+
+      if (kDebugMode) {
+        print('[DEBUG] LoginScreen: Login API Sukses.');
+        // Kita gunakan jsonEncode untuk melihat SEMUA data di dalam objek Akun
+        print('[DEBUG] LoginScreen: AKUN DITERIMA: ${updatedProfile.toJson()}');
+        print('[DEBUG] LoginScreen: Cek Role: ${updatedProfile.role}');
+        print('[DEBUG] LoginScreen: Cek TenantID: ${updatedProfile.tenantID}');
+      }
+
+      // (Token sudah disimpan di dalam _dataService.login)
+      // --- AKHIR LOGIKA LOGIN BARU ---
+
+      if (mounted) {
+        if (updatedProfile.role == 'admin') {
+          if (kDebugMode) {
+            print('[Debug] LoginScreen: Role Admin, navigasi ke /admin_dashboard');
+          }
+          Navigator.of(context).pushReplacementNamed('/admin_dashboard');
+        } else {
+          // --- ALUR CLIENT (TETAP SAMA) ---
+          if (kDebugMode) {
+            print('[Debug] LoginScreen: Role Client. TenantID: ${updatedProfile.tenantID}');
+          }
+          if (updatedProfile.tenantID == null) {
+            if (kDebugMode) {
+              print('[Debug] LoginScreen: TenantID null, navigasi ke /create_tenant');
+            }
             Navigator.of(context).pushReplacementNamed(
-              '/user_dashboard',
+              '/create_tenant',
               arguments: updatedProfile,
             );
+          } else {
+            // --- LOGIKA REGISTER DEVICE BARU ---
+            if (kDebugMode) {
+              print('[Debug] LoginScreen: TenantID ditemukan. Memuat data tenant...');
+            }
+
+            setState(() => _loadingMessage = 'Loading store data...');
+            final tenant = await _dataService.getTenantById(updatedProfile.tenantID!);
+            if (tenant == null) {
+              if (kDebugMode) {
+                print('[Debug] LoginScreen: Gagal! Data tenant tidak ditemukan (null) untuk ID: ${updatedProfile.tenantID!}');
+              }
+              throw Exception('Data toko tidak ditemukan.');
+            }
+
+            if (kDebugMode) {
+              print('[Debug] LoginScreen: Data tenant dimuat: ${tenant.namaToko}');
+              print('[Debug] LoginScreen: Memuat pengguna untuk tenant ID: ${tenant.id}...');
+            }
+
+            final penggunaList = await _dataService.getPenggunaForTenant(tenant.id);
+
+            if (kDebugMode) {
+              print('[Debug] LoginScreen: Memuat pengguna... Ditemukan ${penggunaList.length} pengguna.');
+            }
+
+            if (penggunaList.isEmpty) {
+              if (kDebugMode) {
+                print('[Debug] LoginScreen: Tidak ada pengguna, navigasi ke /create_owner');
+              }
+              Navigator.of(context).pushReplacementNamed(
+                '/create_owner',
+                arguments: CreateOwnerArguments(profile: updatedProfile, tenant: tenant),
+              );
+            } else {
+              if (kDebugMode) {
+                print('[Debug] LoginScreen: Pengguna ditemukan, navigasi ke /pin_lock');
+              }
+              Navigator.of(context).pushReplacementNamed(
+                '/pin_lock',
+                arguments: PinLockArguments(
+                  profile: updatedProfile,
+                  tenant: tenant,
+                  penggunaList: penggunaList,
+                ),
+              );
+            }
           }
         }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Login Failed. User not found.'), backgroundColor: Colors.red),
-          );
-        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[Debug] LoginScreen: Terjadi error di _login(): $e');
       }
       if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: ${e.toString()}'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        if (kDebugMode) {
+          print('[Debug] LoginScreen: _login() selesai, _isLoading = false');
+        }
         setState(() => _isLoading = false);
       }
     }
   }
 
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
+  // ... (build method Anda tetap sama) ...
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Unified Authentication'), centerTitle: true),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16.0),
-          child: Form(
-            key: _formKey,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('User Management Login', style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 24),
-                TextFormField(
-                  controller: _emailController,
-                  decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder(), prefixIcon: Icon(Icons.email)),
-                  keyboardType: TextInputType.emailAddress,
-                  validator: (v) => v == null || v.isEmpty || !v.contains('@') ? 'Please enter a valid email' : null,
+                // --- Logo Placeholder ---
+                Icon(
+                  Icons.storefront_outlined,
+                  size: 80,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
-                  controller: _passwordController,
-                  decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder(), prefixIcon: Icon(Icons.lock)),
-                  obscureText: true,
-                  validator: (v) => v == null || v.isEmpty ? 'Please enter your password' : null,
+                Text(
+                  'Selamat Datang',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
-                const SizedBox(height: 24),
-                _isLoading
-                    ? Column(children: [const CircularProgressIndicator(), const SizedBox(height: 8), Text(_loadingMessage)])
-                    : SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _login,
-                          style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
-                          child: const Text('Login'),
+                Text(
+                  'Login ke akun manajemen Anda',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Colors.grey[600],
+                  ),
+                ),
+                const SizedBox(height: 40),
+
+                // --- Form Login ---
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    children: [
+                      TextFormField(
+                        controller: _emailController,
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: Icon(Icons.email_outlined),
                         ),
+                        keyboardType: TextInputType.emailAddress,
+                        validator: (v) => v == null || v.isEmpty || !v.contains('@')
+                            ? 'Masukkan email yang valid'
+                            : null,
                       ),
+                      const SizedBox(height: 16),
+                      TextFormField(
+                        controller: _passwordController,
+                        decoration: const InputDecoration(
+                          labelText: 'Password',
+                          prefixIcon: Icon(Icons.lock_outline),
+                        ),
+                        obscureText: true,
+                        validator: (v) => v == null || v.isEmpty
+                            ? 'Password tidak boleh kosong'
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
+
+                // --- Tombol Login & Indikator Loading ---
+                _isLoading
+                    ? Column(
+                  children: [
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    Text(_loadingMessage),
+                  ],
+                )
+                    : SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _login,
+                    child: const Text('Login'),
+                  ),
+                ),
               ],
             ),
           ),

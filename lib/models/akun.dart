@@ -1,63 +1,79 @@
 import 'dart:convert';
 import 'package:json_annotation/json_annotation.dart';
 
-part 'profile.g.dart';
+part 'akun.g.dart';
 
-// Helper function to handle list serialization
 List<T> listFromJson<T>(String? json, T Function(Map<String, dynamic>) fromJson) {
   if (json == null) return [];
   return (jsonDecode(json) as List).map((item) => fromJson(item)).toList();
 }
 
-@JsonSerializable()
-class Profile {
-  @JsonKey(name: '_id')
-  final String uniqueID;
-  String username;
-  final String email;
-  String role; // Field ini sudah ada
+String? _tenantIdFromJson(dynamic jsonValue) {
+  if (jsonValue == null) return null;
+  if (jsonValue is String) return jsonValue;
+  if (jsonValue is Map<String, dynamic>) {
+    return jsonValue['_id'] as String?;
+  }
+  return null;
+}
 
-  @JsonKey(name: 'maxPrimaryDevice')
+@JsonSerializable()
+class Akun { // <-- NAMA KELAS DIUBAH
+  @JsonKey(name: '_id')
+  final String id; // Diubah dari uniqueID
+
+  @JsonKey(defaultValue: 'Tanpa Nama')
+  String username;
+
+  @JsonKey(defaultValue: 'Tanpa Email')
+  final String email;
+
+  @JsonKey(defaultValue: 'client')
+  String role;
+
+  @JsonKey(defaultValue: 1, name: 'maxPrimaryDevice')
   int maxPrimaryDevices;
 
-  @JsonKey(name: 'maxDevice')
+  @JsonKey(defaultValue: 1, name: 'maxDevice')
   int maxDevices;
 
-  @JsonKey(name: 'device')
+  @JsonKey(name: 'device', defaultValue: [])
   List<DeviceItem> devices;
 
+  @JsonKey(defaultValue: [])
   List<DeviceHistoryItem> deviceHistory;
 
-  Profile({
-    required this.uniqueID,
+  @JsonKey(fromJson: _tenantIdFromJson)
+  String? tenantID;
+
+  Akun({ // <-- KONSTRUKTOR DIUBAH
+    required this.id,
     required this.username,
     required this.email,
-    this.role = 'client', // <-- PERUBAHAN DI SINI (dari 'user' ke 'client')
+    this.role = 'client',
     this.maxPrimaryDevices = 1,
     this.maxDevices = 1,
     List<DeviceItem>? devices,
     List<DeviceHistoryItem>? deviceHistory,
+    this.tenantID,
   })  : devices = devices ?? [],
         deviceHistory = deviceHistory ?? [];
 
-  factory Profile.fromJson(Map<String, dynamic> json) => _$ProfileFromJson(json);
-  Map<String, dynamic> toJson() => _$ProfileToJson(this);
+  factory Akun.fromJson(Map<String, dynamic> json) => _$AkunFromJson(json);
+  Map<String, dynamic> toJson() => _$AkunToJson(this);
 }
+
+// --- Sisa file tetap sama ---
 
 @JsonSerializable()
 class DeviceItem {
-  @JsonKey(name: 'deviceID') // Mapping
+  @JsonKey(name: 'deviceID')
   final String deviceId;
-
   String type;
-
-  // PERHATIAN: deviceModel dihapus karena tidak ada di API Anda
-  // final String deviceModel;
 
   DeviceItem({
     required this.deviceId,
     required this.type,
-    // required this.deviceModel,
   });
 
   factory DeviceItem.fromJson(Map<String, dynamic> json) => _$DeviceItemFromJson(json);
@@ -66,11 +82,11 @@ class DeviceItem {
 
 @JsonSerializable()
 class DeviceHistoryItem {
-  @JsonKey(name: 'deviceID') // Mapping
+  @JsonKey(name: 'deviceID')
   final String deviceId;
   final String type;
   final String action;
-  final DateTime timestamp;
+  final String timestamp;
 
   DeviceHistoryItem({
     required this.deviceId,
