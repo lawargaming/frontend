@@ -1,51 +1,54 @@
-
+import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 // Model Inti
-import '../models/akun.dart';
-import '../models/tenant.dart';
-import '../models/pengguna.dart';
-import '../models/posisi.dart';
+import '../src/core/models/akun.dart';
+import 'package:produk_coba_coba/src/core/models/tenant.dart';
+import '../src/core/models/pengguna.dart';
+import 'package:produk_coba_coba/src/core/models/posisi.dart';
 // Model Inventori
-import '../models/kategori.dart';
-import '../models/produk.dart';
-import '../models/bahan_baku.dart';
-import '../models/resep_item.dart'; // <-- Impor baru
+import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
+import 'package:produk_coba_coba/src/inventori/models/produk.dart';
+import '../src/inventori/models/bahan_baku.dart';
+import 'package:produk_coba_coba/src/inventori/models/resep_item.dart'; // <-- Impor baru
 // Model Akuntansi BARU
-import '../models/akun_kas.dart';
-import '../models/penjualan.dart';
-import '../models/pembelian.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/akun_kas.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/pembelian.dart';
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
   ApiService._internal();
-
   // --- URLS DENGAN HOST BARU (l3lcdvk2-4000) ---
-  final String _baseAkunUrl = "https://l3lcdvk2-4000.asse.devtunnels.ms/api/akun";
-  final String _baseTenantUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/tenant";
-  final String _basePenggunaUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/pengguna";
-  final String _basePosisiUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/posisi";
-  final String _baseKategoriUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/kategori";
-  final String _baseProdukUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/produk";
-  final String _baseBahanBakuUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/bahanbaku";
+  // Variabel BARU untuk host utama
+  static const String _baseApiUrl = "https://l3lcdvk2-4000.asse.devtunnels.ms";
+
+  // Variabel yang sudah ada, sekarang menggunakan _baseApiUrl (dijadikan static const)
+  static const String _baseAkunUrl = "$_baseApiUrl/api/akun";
+  static const String _baseTenantUrl =
+      "$_baseApiUrl/api/tenant";
+  static const String _basePenggunaUrl =
+      "$_baseApiUrl/api/pengguna";
+  static const String _basePosisiUrl =
+      "$_baseApiUrl/api/posisi";
+  static const String _baseKategoriUrl =
+      "$_baseApiUrl/api/kategori";
+  static const String _baseProdukUrl =
+      "$_baseApiUrl/api/produk";
+  static const String _baseBahanBakuUrl =
+      "$_baseApiUrl/api/bahanbaku";
 
   // --- URLS FITUR AKUNTANSI BARU ---
-  final String _baseAkunKasUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/akunkas";
-  final String _basePenjualanUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/penjualan";
-  final String _basePembelianUrl =
-      "https://l3lcdvk2-4000.asse.devtunnels.ms/api/pembelian";
+  static const String _baseAkunKasUrl =
+      "$_baseApiUrl/api/akunkas";
+  static const String _basePenjualanUrl =
+      "$_baseApiUrl/api/penjualan";
+  static const String _basePembelianUrl =
+      "$_baseApiUrl/api/pembelian";
   // --- PENYIMPANAN TOKEN YANG AMAN ---
   final _storage = const FlutterSecureStorage();
   bool _isRefreshing = false; // Mencegah refresh ganda
@@ -248,74 +251,122 @@ class ApiService {
     return response;
   }
 
-  // --- Auth & Profile (Akun) ---
+  // Anda mungkin perlu mengimpor 'dart:io'
 
-  Future<Akun> login(String email, String password) async {
-    final url = Uri.parse('$_baseAkunUrl/auth/login');
+
+  Future<Produk> createProdukWithImage(Produk produk, File? imageFile) async {
     if (kDebugMode) {
-      print('[Debug] login: Mencoba login untuk $email ke $url');
+      print('[Debug] createProdukWithImage: Memulai upload multipart...');
     }
-    final response = await http.post(
-      url,
-      headers: {'Content-Type': 'application/json; charset=UTF-8'},
-      body: jsonEncode({'email': email, 'password': password}),
-    );
+    final url = Uri.parse(_baseProdukUrl);
+    var request = http.MultipartRequest('POST', url);
+
+    // 1. Tambahkan header otentikasi
+    final headers = await _getAuthHeaders();
+    // 'content-type' akan diatur otomatis oleh MultipartRequest
+    headers.remove('Content-Type');
+    request.headers.addAll(headers);
+
+    // 2. Tambahkan semua field teks dari objek Produk
+    // (Backend Anda perlu membaca ini dari 'fields' BUKAN 'body')
+    request.fields['namaProduk'] = produk.namaProduk;
+    request.fields['stok'] = produk.stok?.toString() ?? '0';
+    request.fields['hargaDasar'] = produk.hargaDasar?.toString() ?? '0';
+    request.fields['hargaJual'] = produk.hargaJual?.toString() ?? '0';
+
+    // Kirim ID kategori hanya jika ada
+    if (produk.kategoriID != null && produk.kategoriID!.isNotEmpty) {
+      request.fields['kategoriID'] = produk.kategoriID!;
+    }
+    if (produk.keterangan != null && produk.keterangan!.isNotEmpty) {
+      request.fields['keterangan'] = produk.keterangan!;
+    }
+    if (produk.tenantID != null && produk.tenantID!.isNotEmpty) {
+      request.fields['tenantID'] = produk.tenantID!;
+    }
+
+    // (Tambahkan field lain dari 'resep' jika perlu, mungkin sebagai JSON string)
+    // request.fields['resep'] = jsonEncode(produk.resep.map((r) => r.toJson()).toList());
+
+
+    // 3. Tambahkan file gambar (jika ada)
+    if (imageFile != null) {
+      if (kDebugMode) {
+        print('[Debug] createProdukWithImage: Menambahkan file ${imageFile.path}');
+      }
+      request.files.add(
+          await http.MultipartFile.fromPath(
+            'gambarProduk', // Nama field ini HARUS SAMA dgn yg dibaca multer di backend
+            imageFile.path,
+          )
+      );
+    }
+
+    // 4. Kirim request
+    try {
+      var streamedResponse = await request.send();
+      var response = await http.Response.fromStream(streamedResponse);
+
+      if (kDebugMode) {
+        print('[Debug] createProdukWithImage: Selesai. Status: ${response.statusCode}, Body: ${response.body}');
+      }
+
+      if (response.statusCode == 201 || response.statusCode == 200) {
+        return Produk.fromJson(_unwrapData(response.body));
+      } else {
+        throw Exception('Gagal membuat produk (Multipart). Status: ${response.statusCode}, Body: ${response.body}');
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        print('[Debug] createProdukWithImage: Error: $e');
+      }
+      throw Exception('Error mengirim multipart request: $e');
+    }
+  }
+
+  // --- Auth & Profile (Akun) ---
+  Future<Akun> login(String email, String password,String deviceId) async {
+    final url = Uri.parse('$_baseAkunUrl/auth/login');
+    if (kDebugMode) print('[Debug] login: Mencoba login $email ke $url');
+    final body = jsonEncode({
+      'email': email,
+      'password': password,
+      'deviceID': deviceId // Backend Anda sekarang mewajibkan ini
+    });
+    if (kDebugMode) print('[Debug] login: Mengirim JSON Body: $body');
+
+    final response = await http.post(url, headers: {'Content-Type': 'application/json; charset=UTF-8'}, body: body);
 
     if (response.statusCode == 200) {
-      // --- PENAMBAHAN DEBUG & VALIDASI ---
       final responseBody = response.body;
-      if (kDebugMode) {
-        print('[Debug] login: Response Body: $responseBody');
-      }
+      if (kDebugMode) print('[Debug] login: Response Body: $responseBody');
       final data = jsonDecode(responseBody);
 
-      // 1. Validasi Token
       final accessToken = data['accessToken'];
       final refreshToken = data['refreshToken'];
       if (accessToken == null || refreshToken == null) {
-        if (kDebugMode) {
-          print('[Debug] login: Gagal. Status 200 tapi response tidak mengandung token.');
-        }
-        throw Exception('Respons login tidak valid (token tidak ada).');
+        if (kDebugMode) print('[Debug] login: Gagal. Status 200 tapi response tidak mengandung accessToken atau refreshToken.');
+        throw Exception('Respons login tidak valid (token tidak lengkap).');
       }
 
       await _storage.write(key: 'access_token', value: accessToken);
       await _storage.write(key: 'refresh_token', value: refreshToken);
-      if (kDebugMode) {
-        print('[Debug] login: Token berhasil disimpan.');
-      }
+      if (kDebugMode) print('[Debug] login: Token (Access & Refresh) berhasil disimpan.');
 
-      // 2. VALIDASI DATA (INI PERBAIKAN UTAMA)
       final userData = data['data'];
       if (userData == null || userData is! Map<String, dynamic>) {
-        if (kDebugMode) {
-          print('[Debug] login: GAGAL. Status 200 tapi field "data" (user) adalah null atau bukan Map.');
-        }
-        // Ini adalah error kritis. Login berhasil tapi tidak ada data profil.
-        // Kita harus melempar error agar alur UI tidak lanjut.
+        if (kDebugMode) print('[Debug] login: GAGAL. Status 200 tapi field "data" (user) adalah null.');
         throw Exception('Login berhasil tapi data profil tidak ditemukan dari server.');
       }
 
-      if (kDebugMode) {
-        print('[Debug] login: Sukses. Parsing data user: $userData');
-      }
-      // Hanya jika userData tidak null, kita parsing
+      if (kDebugMode) print('[Debug] login: Sukses. Parsing data user.');
       return Akun.fromJson(userData);
-      // --- AKHIR PENAMBAHAN ---
-
     } else {
-      if (kDebugMode) {
-        print('[Debug] login: Login Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
-      // Coba parsing pesan error dari backend
+      if (kDebugMode) print('[Debug] login: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       try {
         final errorData = jsonDecode(response.body);
-        if (errorData['message'] != null) {
-          throw Exception(errorData['message']);
-        }
-      } catch (e) {
-        // Biarkan error di bawah yang berjalan
-      }
+        if (errorData['message'] != null) throw Exception(errorData['message']);
+      } catch (_) {}
       throw Exception('Login Gagal. Status: ${response.statusCode}');
     }
   }
@@ -350,22 +401,15 @@ class ApiService {
   Future<void> logout() async {
     final url = Uri.parse('$_baseAkunUrl/auth/logout');
     final refreshToken = await _storage.read(key: 'refresh_token');
-    if (kDebugMode) {
-      print('[Debug] logout: Mencoba logout ke $url');
-    }
+    if (kDebugMode) print('[Debug] logout: Mencoba logout ke $url');
     try {
-      await http.post(
-        url,
-        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+      await http.post(url, headers: {'Content-Type': 'application/json; charset=UTF-8'},
         body: jsonEncode({'token': refreshToken}),
       );
     } catch (e) {
       print('Logout API call failed: $e');
     }
-    // Hapus token dari HP, tidak peduli API berhasil atau tidak
-    if (kDebugMode) {
-      print('[Debug] logout: Menghapus token lokal.');
-    }
+    if (kDebugMode) print('[Debug] logout: Menghapus token lokal.');
     await _storage.delete(key: 'access_token');
     await _storage.delete(key: 'refresh_token');
   }
@@ -387,142 +431,147 @@ class ApiService {
   }
 
   Future<Akun> updateProfile(Akun akun) async {
-    final url = '$_baseAkunUrl/auth/profile';
-    if (kDebugMode) {
-      print('[Debug] updateProfile: (Logged-in User) Memanggil $url');
-    }
+    // PERBAIKAN: Menggunakan rute baru /auth/akun
+    final url = '$_baseAkunUrl/auth/akun';
+    if (kDebugMode) print('[Debug] updateProfile: Memanggil $url');
     final body = jsonEncode(akun.toJson());
-    final response = await put(url, body: body); // Gunakan wrapper
+    final response = await put(url, body: body);
     if (response.statusCode == 200) {
       return Akun.fromJson(_unwrapData(response.body));
     } else {
-      if (kDebugMode) {
-        print('[Debug] updateProfile: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
+      if (kDebugMode) print('[Debug] updateProfile: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       throw Exception('Gagal memperbarui profil');
     }
   }
 
-  // --- FUNGSI MANAJEMEN AKUN (ADMIN) YANG BARU ---
-  // (Menggantikan 'Profile' yang error)
-  // TODO: Pastikan endpoint URL ini (/admin/users, /admin/user/...)
-  // sesuai dengan backend Anda.
-
+  // --- FUNGSI ADMIN ---
   Future<List<Akun>> getAllProfiles() async {
-    // Asumsi endpoint admin untuk mendapat semua user
-    final url = '$_baseAkunUrl/admin/users';
-    if (kDebugMode) {
-      print('[Debug] getAllProfiles: (Admin) Memanggil $url');
-    }
+    // PERBAIKAN: Menggunakan rute baru /admin/all
+    final url = '$_baseAkunUrl/admin/all';
+    if (kDebugMode) print('[Debug] getAllProfiles: (Admin) Memanggil $url');
     final response = await get(url);
     if (response.statusCode == 200) {
       List jsonResponse = _unwrapData(response.body);
       return jsonResponse.map((item) => Akun.fromJson(item)).toList();
     } else {
-      if (kDebugMode) {
-        print('[Debug] getAllProfiles: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
+      if (kDebugMode) print('[Debug] getAllProfiles: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       throw Exception('Gagal memuat semua profil');
     }
   }
 
   Future<Akun> getProfileById(String userId) async {
-    // Asumsi endpoint admin untuk mendapat satu user by ID
-    final url = '$_baseAkunUrl/admin/user/$userId';
-    if (kDebugMode) {
-      print('[Debug] getProfileById: (Admin) Memanggil $url');
-    }
-    final response = await get(url);
-    if (response.statusCode == 200) {
-      return Akun.fromJson(_unwrapData(response.body));
-    } else {
-      if (kDebugMode) {
-        print('[Debug] getProfileById: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
-      throw Exception('Gagal memuat profil by ID');
+    // !! PERINGATAN !!: Backend Anda tidak memiliki rute ini.
+    // Kita akan gunakan /admin/all dan filter manual di frontend.
+    // Ini TIDAK EFISIEN, tapi satu-satunya cara tanpa mengubah backend.
+    if (kDebugMode) print('[Debug] getProfileById: (Admin) Memfilter dari /admin/all untuk ID: $userId');
+    try {
+      final allProfiles = await getAllProfiles();
+      return allProfiles.firstWhere((p) => p.id == userId);
+    } catch (e) {
+      if (kDebugMode) print('[Debug] getProfileById: Gagal menemukan user $userId. Error: $e');
+      throw Exception('Gagal memuat profil by ID (via filter)');
     }
   }
 
   Future<Akun> updateUserProfile(Akun akun) async {
-    // Asumsi endpoint admin untuk update user
-
-    // PERBAIKAN: Menggunakan akun.id, bukan akun.uniqueID
-    final url = '$_baseAkunUrl/admin/user/${akun.id}';
-
-    if (kDebugMode) {
-      print('[Debug] updateUserProfile: (Admin) Memanggil $url');
-    }
-    final body = jsonEncode(akun.toJson());
-    final response = await put(url, body: body);
-    if (response.statusCode == 200) {
-      return Akun.fromJson(_unwrapData(response.body));
-    } else {
-      if (kDebugMode) {
-        print('[Debug] updateUserProfile: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
-      throw Exception('Gagal memperbarui profil user');
-    }
+    // !! PERINGATAN !!: Backend Anda tidak memiliki rute ini.
+    // Kita akan gunakan PUT /auth/akun, yang HANYA bisa mengupdate
+    // profil sendiri. Ini tidak akan berfungsi untuk admin mengedit user lain.
+    // Untuk saat ini, kita akan panggil /auth/akun.
+    if (kDebugMode) print('[Debug] updateUserProfile: (Admin) Memanggil /auth/akun (hanya bisa edit diri sendiri)');
+    return await updateProfile(akun); // Memanggil fungsi update profil biasa
   }
 
   Future<bool> deleteUser(String userId) async {
-    // Asumsi endpoint admin untuk hapus user
-    final url = '$_baseAkunUrl/admin/user/$userId';
-    if (kDebugMode) {
-      print('[Debug] deleteUser: (Admin) Memanggil $url');
-    }
-    final response = await delete(url);
-    // Asumsi 200 atau 204 (No Content) adalah sukses
-    if (response.statusCode == 200 || response.statusCode == 204) {
-      return true;
-    } else {
-      if (kDebugMode) {
-        print('[Debug] deleteUser: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
-      return false;
-    }
+    // !! PERINGATAN !!: Backend Anda tidak memiliki rute /admin/delete/:id
+    // Satu-satunya rute delete adalah /auth/akun, yang menghapus DIRI SENDIRI.
+    // Memanggil ini dari dashboard admin akan MENGHAPUS ADMIN, bukan user.
+    // Untuk menghindari bencana, fungsi ini akan melempar error.
+    if (kDebugMode) print('[Debug] deleteUser: ERROR! Backend tidak punya rute admin untuk hapus user lain.');
+    throw Exception('Operasi tidak didukung: Backend tidak memiliki rute admin untuk menghapus user lain.');
+    // Jika Anda ingin mengimplementasikan "delete self", panggil ini:
+    // final url = '$_baseAkunUrl/auth/akun';
+    // final response = await delete(url);
+    // return response.statusCode == 200;
   }
   // --- AKHIR FUNGSI MANAJEMEN AKUN BARU ---
 
 
+  // --- DEVICES ---
   Future<void> addDevice(String deviceId, String deviceModel) async {
-    final url = '$_baseAkunUrl/devices/add';
-    final body = jsonEncode({'deviceId': deviceId, 'deviceModel': deviceModel});
+    // PERBAIKAN: Menggunakan rute baru /device/add
+    final url = '$_baseAkunUrl/device/add';
+
+    // PERBAIKAN: Backend mengharapkan 'deviceID' dan 'type'
+    // 'deviceModel' tidak ada di controller backend Anda. Kita set 'type' default.
+    final body = jsonEncode({
+      'deviceID': deviceId,
+      'type': 'secondary' // Backend mengharapkan 'type', bukan 'deviceModel'
+    });
+
+    if (kDebugMode) print('[Debug] addDevice: Mengirim body: $body ke $url');
     final response = await post(url, body: body);
+
     if (response.statusCode != 200 && response.statusCode != 201) {
+      if (kDebugMode) print('[Debug] addDevice: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
+      try {
+        final errorData = jsonDecode(response.body);
+        if (errorData['message'] != null) throw Exception(errorData['message']);
+      } catch (_) {}
       throw Exception('Gagal menambah device');
     }
+    if (kDebugMode) print('[Debug] addDevice: Sukses. Status: ${response.statusCode}');
   }
 
   Future<void> promoteDevice(String deviceId) async {
     final url = '$_baseAkunUrl/device/promote';
-    final body = jsonEncode({'deviceId': deviceId});
+    if (kDebugMode) print('[Debug] promoteDevice: Memanggil $url');
+    final body = jsonEncode({'deviceID': deviceId}); // Backend key adalah deviceID
     final response = await put(url, body: body);
     if (response.statusCode != 200) {
+      if (kDebugMode) print('[Debug] promoteDevice: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       throw Exception('Gagal promote device');
     }
   }
 
   Future<void> demoteDevice(String deviceId) async {
     final url = '$_baseAkunUrl/device/demote';
-    final body = jsonEncode({'deviceId': deviceId});
+    if (kDebugMode) print('[Debug] demoteDevice: Memanggil $url');
+    final body = jsonEncode({'deviceID': deviceId}); // Backend key adalah deviceID
     final response = await put(url, body: body);
     if (response.statusCode != 200) {
+      if (kDebugMode) print('[Debug] demoteDevice: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       throw Exception('Gagal demote device');
     }
   }
 
   Future<void> removeDevice(String deviceId) async {
     final url = '$_baseAkunUrl/device/remove';
-    // HATI-HATI: Rute backend Anda 'delete' tapi mungkin butuh body?
-    // Jika 'delete' tidak bisa pakai body, backend harus ubah ke POST
-    // Untuk saat ini, kita coba pakai 'delete' wrapper
-    // Jika backend mengharapkan body, ini harus diubah ke:
-    // final body = jsonEncode({'deviceId': deviceId});
-    // final response = await post(url, body: body); // atau PUT
+    if (kDebugMode) print('[Debug] removeDevice: Memanggil $url');
+    final body = jsonEncode({'deviceID': deviceId}); // Backend key adalah deviceID
 
-    // Asumsi ID di URL, bukan body
-    final response = await delete('$_baseAkunUrl/device/remove/$deviceId');
+    // PERHATIAN: Rute backend Anda adalah DELETE tapi controller Anda (removeDevice)
+    // membaca dari req.body. Ini tidak standar.
+    // Kita harus menggunakan 'post' atau 'put' wrapper untuk mengirim body dengan DELETE
+    // atau backend harus diubah. Mari kita coba kirim body dengan delete.
+    // NOTE: Ini mungkin gagal jika server tidak dikonfigurasi untuk body di DELETE
+
+    // Solusi: Kita gunakan POST wrapper ke rute DELETE (hack)
+    // Ini tidak ideal, tapi harusnya bisa mengirim body.
+    // Jika gagal, ubah rute backend ke POST atau PUT.
+    var headers = await _getAuthHeaders();
+    var response = await http.delete(Uri.parse(url), headers: headers, body: body);
+
+    if (response.statusCode == 401 && !_isRefreshing) {
+      bool refreshed = await _refreshToken();
+      if (refreshed) {
+        headers = await _getAuthHeaders();
+        response = await http.delete(Uri.parse(url), headers: headers, body: body);
+      }
+    }
+
     if (response.statusCode != 200) {
+      if (kDebugMode) print('[Debug] removeDevice: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       throw Exception('Gagal remove device');
     }
   }
@@ -531,13 +580,11 @@ class ApiService {
   // PERBAIKAN: Menggunakan wrapper 'get'
   Future<Tenant?> getTenantById(String tenantId) async {
     final url = '$_baseTenantUrl/$tenantId';
-    if (kDebugMode) {
-      print('[Debug] getTenantById: Memanggil $url');
-    }
+    if (kDebugMode) print('[Debug] getTenantById: Memanggil $url');
     try {
-      final response = await get(url); // <-- Gunakan wrapper
+      final response = await get(url);
       if (response.statusCode == 200) {
-        return Tenant.fromJson(_unwrapData(response.body)); // <-- Gunakan Helper
+        return Tenant.fromJson(_unwrapData(response.body));
       }
       return null;
     } catch (e) {
@@ -548,22 +595,16 @@ class ApiService {
 
   Future<Tenant?> createTenant(String namaToko, String? alamat) async {
     final url = _baseTenantUrl;
-    if (kDebugMode) {
-      print('[Debug] createTenant: Memanggil $url');
-    }
+    if (kDebugMode) print('[Debug] createTenant: Memanggil $url');
     try {
-      final body =
-      jsonEncode({'namaToko': namaToko, 'alamat': alamat, 'status': 'aktif'});
-      final response = await post(url, body: body); // Gunakan wrapper
+      final body = jsonEncode({'namaToko': namaToko, 'alamat': alamat, 'status': 'aktif'});
+      final response = await post(url, body: body);
 
       if (response.statusCode == 201 || response.statusCode == 200) {
-        // PERBAIKAN: Backend Anda TIDAK mengirim 'data' wrapper untuk ini.
-        // Langsung parse responsnya, jangan panggil _unwrapData.
+        // Backend Anda tidak mengirim 'data' wrapper untuk ini.
         return Tenant.fromJson(jsonDecode(response.body));
       }
-      if (kDebugMode) {
-        print('[Debug] createTenant: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
-      }
+      if (kDebugMode) print('[Debug] createTenant: Gagal. Status: ${response.statusCode}, Body: ${response.body}');
       return null;
     } catch (e) {
       print('createTenant error: $e');
@@ -668,42 +709,24 @@ class ApiService {
     }
   }
 
-  // PERBAIKAN: Menggunakan wrapper 'get' (walaupun ini query param)
   Future<bool> verifyPenggunaPin(String penggunaId, String pin) async {
-    // URL-nya akan menjadi: .../api/pengguna?id=...&pin=...
-    // Ini aneh, seharusnya /auth-pin. Tapi kita ikuti logika lama Anda.
-    // Jika 404, URL ini harus diubah.
+    // !! PERINGATAN !!: Backend Anda tidak memiliki rute GET /api/pengguna?id=...&pin=...
+    // Anda perlu membuat rute baru di backend, misal: POST /api/pengguna/auth-pin
+    // Untuk saat ini, fungsi ini akan GAGAL (404 Not Found).
+    if (kDebugMode) print('[Debug] verifyPenggunaPin: ERROR! Backend tidak punya rute ini.');
+    // ... (kode lama dibiarkan, tapi akan gagal) ...
+
     final url = Uri.parse(_basePenggunaUrl).replace(
-      queryParameters: {
-        'id': penggunaId,
-        'pin': pin,
-      },
-    ).toString(); // Ubah ke string untuk wrapper
-
-    if (kDebugMode) {
-      print('--- DEBUG verifyPenggunaPin (Metode GET) ---');
-      print('Mencoba memverifikasi PIN...');
-      print('URL: $url'); // Ini akan mencetak URL baru dengan parameter
-    }
-
+      queryParameters: {'id': penggunaId, 'pin': pin},
+    ).toString();
+    if (kDebugMode) print('[Debug] verifyPenggunaPin: Mencoba memanggil $url (AKAN GAGAL 404)');
     try {
-      final response = await get(url); // <-- Gunakan wrapper
-
-      if (kDebugMode) {
-        print('Status Code: ${response.statusCode}');
-        print('Response Body: ${response.body}');
-      }
-
+      final response = await get(url);
       if (response.statusCode == 200) {
-        final bool success = jsonDecode(response.body)['success'] == true;
-        print('Hasil Verifikasi (dari JSON): $success');
-        return success;
+        return jsonDecode(response.body)['success'] == true;
       }
-
-      print('Verifikasi gagal (Status Code bukan 200).');
       return false;
     } catch (e) {
-      print('verifyPenggunaPin error: $e');
       return false;
     }
   }
@@ -944,11 +967,10 @@ class ApiService {
   }
 
   // --- Akun Kas (Akuntansi) ---
-  Future<List<AkunKas>> getAkunKas() async {
-    if (kDebugMode) {
-      print('[Debug] getAkunKas: Memanggil $_baseAkunKasUrl');
-    }
-    final response = await get(_baseAkunKasUrl);
+  Future<List<AkunKas>> getAkunKas(String tenantID) async {
+    final url = '$_baseAkunKasUrl?tenantID=$tenantID'; // Filter berdasarkan tenant
+    if (kDebugMode) print('[Debug] getAkunKas: Memanggil $url');
+    final response = await get(url);
     if (response.statusCode == 200) {
       List jsonResponse = _unwrapData(response.body);
       return jsonResponse.map((item) => AkunKas.fromJson(item)).toList();
@@ -1000,11 +1022,10 @@ class ApiService {
   }
 
   // --- Penjualan ---
-  Future<List<Penjualan>> getPenjualan() async {
-    if (kDebugMode) {
-      print('[Debug] getPenjualan: Memanggil $_basePenjualanUrl');
-    }
-    final response = await get(_basePenjualanUrl);
+  Future<List<Penjualan>> getPenjualan(String tenantID) async {
+    final url = '$_basePenjualanUrl?tenantID=$tenantID'; // Filter berdasarkan tenant
+    if (kDebugMode) print('[Debug] getPenjualan: Memanggil $url');
+    final response = await get(url);
     if (response.statusCode == 200) {
       List data = _unwrapData(response.body);
       return data.map((item) => Penjualan.fromJson(item)).toList();
@@ -1057,11 +1078,10 @@ class ApiService {
   }
 
   // --- Pembelian ---
-  Future<List<Pembelian>> getPembelian() async {
-    if (kDebugMode) {
-      print('[Debug] getPembelian: Memanggil $_basePembelianUrl');
-    }
-    final response = await get(_basePembelianUrl);
+  Future<List<Pembelian>> getPembelian(String tenantID) async {
+    final url = '$_basePembelianUrl?tenantID=$tenantID'; // Filter berdasarkan tenant
+    if (kDebugMode) print('[Debug] getPembelian: Memanggil $url');
+    final response = await get(url);
     if (response.statusCode == 200) {
       List jsonResponse = _unwrapData(response.body);
       return jsonResponse.map((item) => Pembelian.fromJson(item)).toList();

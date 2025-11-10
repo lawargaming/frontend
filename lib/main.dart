@@ -1,15 +1,25 @@
+// [HARAP TIMPA SELURUH FILE main.dart ANDA DENGAN INI]
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart'; // Impor Google Fonts
-import 'package:produk_coba_coba/screens/admin_dashboard_screen.dart';
-import 'package:produk_coba_coba/screens/create_user_screen.dart';
-import 'package:produk_coba_coba/screens/login_screen.dart';
-import 'package:produk_coba_coba/screens/user_dashboard_screen.dart';
-import 'package:produk_coba_coba/screens/user_detail_screen.dart';
+import 'package:produk_coba_coba/src/akuntansi/screens/akun_kas_list_screen.dart';
+import 'package:produk_coba_coba/src/akuntansi/screens/pembelian_list_screen.dart';
+import 'package:produk_coba_coba/src/akuntansi/screens/penjualan_list_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/admin_dashboard_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/create_user_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/login_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/user_detail_screen.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:produk_coba_coba/screens/create_tenant_screen.dart';
-import 'package:produk_coba_coba/screens/create_owner_screen.dart';
-import 'package:produk_coba_coba/screens/pin_lock_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/create_tenant_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/create_owner_screen.dart';
+import 'package:produk_coba_coba/src/core/screens/pin_lock_screen.dart';
+import 'package:produk_coba_coba/src/inventori/screens/produk_list_screen.dart';
+import 'package:produk_coba_coba/src/inventori/screens/kategori_list_screen.dart';
+import 'package:produk_coba_coba/src/inventori/screens/bahan_baku_list_screen.dart';
+
+
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -94,7 +104,6 @@ final ThemeData lightTheme = ThemeData(
   ),
 );
 
-
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -104,7 +113,6 @@ class MyApp extends StatelessWidget {
       title: 'Aplikasi Manajemen',
       theme: lightTheme,
       debugShowCheckedModeBanner: false,
-
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -115,10 +123,9 @@ class MyApp extends StatelessWidget {
         Locale('en', 'US'),
       ],
       locale: const Locale('id', 'ID'),
-
       initialRoute: '/',
       routes: {
-        // --- Rute Inti (Yang tidak butuh argumen) ---
+        // --- Rute yang TIDAK butuh argumen ---
         '/': (context) => const LoginScreen(),
         '/admin_dashboard': (context) => const AdminDashboardScreen(),
         '/create_user': (context) => const CreateUserScreen(),
@@ -127,9 +134,14 @@ class MyApp extends StatelessWidget {
         '/create_owner': (context) => const CreateOwnerScreen(),
         '/pin_lock': (context) => const PinLockScreen(),
 
-
+        // JANGAN DAFTARKAN rute yang butuh argumen di sini
+        // '/bahan_baku_list': (context) => ..., // INI SALAH
       },
       onGenerateRoute: (settings) {
+
+        // --- Rute yang BUTUH argumen ---
+
+        // Rute untuk User Dashboard
         if (settings.name == '/user_dashboard') {
           final args = settings.arguments as UserDashboardArguments;
           return MaterialPageRoute(
@@ -138,10 +150,82 @@ class MyApp extends StatelessWidget {
             },
           );
         }
-        // Jika Anda perlu menangani rute inventori/akuntansi di sini
-        // (misalnya untuk notifikasi), Anda perlu logika yang lebih kompleks
-        // untuk mengambil tenantID terlebih dahulu.
-        // Untuk saat ini, kita biarkan null.
+
+        // --- PERBAIKAN: Tambahkan rute Inventori & Akuntansi di sini ---
+        // Anda harus mengambil tenantID dari argumen
+        // (Pastikan Anda mengirimnya dari user_dashboard_screen)
+
+        // Rute Bahan Baku
+        if (settings.name == '/bahan_baku_list') {
+          // Asumsi Anda mengirim tenantID sebagai String
+          final tenantID = settings.arguments as String;
+          return MaterialPageRoute(
+            builder: (context) {
+              return BahanBakuListScreen(tenantID: tenantID);
+            },
+          );
+        }
+
+        // Rute Kategori
+        if (settings.name == '/kategori_list') {
+          final tenantID = settings.arguments as String;
+          return MaterialPageRoute(
+            builder: (context) {
+              return KategoriListScreen(tenantID: tenantID);
+            },
+          );
+        }
+
+        // Rute Produk
+        if (settings.name == '/produk_list') {
+          final tenantID = settings.arguments as String;
+          return MaterialPageRoute(
+            builder: (context) {
+              return ProdukListScreen(tenantID: tenantID);
+            },
+          );
+        }
+
+        // Rute Akun Kas
+        if (settings.name == '/akun_kas_list') {
+          final args = settings.arguments as Map<String, String>;
+          return MaterialPageRoute(
+            builder: (context) {
+              return AkunKasListScreen(
+                tenantID: args['tenantID']!,
+                penggunaID: args['penggunaID']!,
+              );
+            },
+          );
+        }
+
+        // Rute Penjualan
+        if (settings.name == '/penjualan_list') {
+          final args = settings.arguments as Map<String, String>;
+          return MaterialPageRoute(
+            builder: (context) {
+              return PenjualanListScreen(
+                tenantID: args['tenantID']!,
+                penggunaID: args['penggunaID']!,
+              );
+            },
+          );
+        }
+
+        // Rute Pembelian
+        if (settings.name == '/pembelian_list') {
+          final args = settings.arguments as Map<String, String>;
+          return MaterialPageRoute(
+            builder: (context) {
+              return PembelianListScreen(
+                tenantID: args['tenantID']!,
+                penggunaID: args['penggunaID']!,
+              );
+            },
+          );
+        }
+
+        assert(false, 'Need to implement ${settings.name}');
         return null;
       },
     );

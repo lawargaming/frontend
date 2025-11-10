@@ -21,6 +21,7 @@ dependencies:
   google_fonts: ^6.2.1
   json_annotation: ^4.9.0
   flutter_secure_storage: ^9.2.4
+  flutter_image_compress: ^2.4.0
 
 
 dev_dependencies:
