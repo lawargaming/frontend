@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:produk_coba_coba/services/api_service.dart'; // Tambah ini
-import 'package:flutter/services.dart'; // Import ini untuk input formatter
+import 'package:produk_coba_coba/services/auth_service.dart';
+import 'package:flutter/services.dart';
 
 class CreateUserScreen extends StatefulWidget {
   const CreateUserScreen({super.key});
@@ -19,7 +19,7 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
   double _maxPrimaryDevices = 1.0;
   bool _isLoading = false;
 
-  final ApiService _dataService = ApiService(); // Dengan ini
+  final AuthService _dataService = AuthService();
 
   @override
   void initState() {
@@ -33,30 +33,39 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
       setState(() => _isLoading = true);
       final maxTotal = int.tryParse(_maxTotalDevicesController.text) ?? 1;
 
-      final success = await _dataService.register(
-        _usernameController.text,
-        _emailController.text,
-        _passwordController.text,
-        _maxPrimaryDevices.toInt(),
-        maxTotal,
-      );
+      try {
+        await _dataService.register(
+          _usernameController.text,
+          _emailController.text,
+          _passwordController.text,
+          _maxPrimaryDevices.toInt(),
+          maxTotal,
+        );
 
-
-      setState(() => _isLoading = false);
-
-      if (mounted) {
-        if (success) {
+        if (mounted) {
+          setState(() => _isLoading = false);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('User created successfully!'),
-              backgroundColor: Colors.green,
-            ),
+            const SnackBar(content: Text('User berhasil dibuat!'), backgroundColor: Colors.green),
           );
           Navigator.of(context).pop();
-        } else {
+        }
+      } catch (e) {
+        if (mounted) {
+          setState(() => _isLoading = false);
+
+          // [PERBAIKAN] Ambil pesan error yang bersih
+          String message = e.toString();
+
+          // Hapus prefix "AuthException:" atau "Exception:" jika ada
+          if (message.startsWith("AuthException:")) {
+            message = message.replaceAll("AuthException:", "").trim();
+          } else if (message.startsWith("Exception:")) {
+            message = message.replaceAll("Exception:", "").trim();
+          }
+
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to create user. Email might already exist.'),
+            SnackBar(
+              content: Text(message), // Pesan sekarang harusnya "Email sudah digunakan"
               backgroundColor: Colors.red,
             ),
           );
@@ -70,7 +79,7 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
     _usernameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _maxTotalDevicesController.dispose(); // Jangan lupa dispose
+    _maxTotalDevicesController.dispose();
     super.dispose();
   }
 
@@ -135,8 +144,6 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
                   setState(() {
                     _maxPrimaryDevices = value;
                   });
-                  // Memicu validasi ulang pada form field total devices
-                  // agar user tahu jika nilai total < primary
                   _formKey.currentState?.validate();
                 },
               ),
@@ -151,7 +158,6 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
                   prefixIcon: Icon(Icons.devices_other_outlined),
                 ),
                 keyboardType: TextInputType.number,
-                // Hanya izinkan input angka
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 validator: (value) {
                   if (value == null || value.isEmpty) {
@@ -164,7 +170,6 @@ class _CreateUserScreenState extends State<CreateUserScreen> {
                   if (n < 1) {
                     return 'Must be at least 1';
                   }
-                  // Validasi bahwa total >= primary
                   if (n < _maxPrimaryDevices.toInt()) {
                     return 'Total must be >= Primary (${_maxPrimaryDevices.toInt()})';
                   }

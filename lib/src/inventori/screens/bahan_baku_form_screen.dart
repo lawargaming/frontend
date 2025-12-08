@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
 
 class BahanBakuFormScreen extends StatefulWidget {
@@ -12,23 +14,36 @@ class BahanBakuFormScreen extends StatefulWidget {
 }
 
 class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
-  // ... (initState, dispose, dan controller tetap sama) ...
   final _formKey = GlobalKey<FormState>();
+
+  // Controller
   late TextEditingController _namaBahanController;
   late TextEditingController _stokController;
-  late TextEditingController _satuanController;
+
+  // State untuk Dropdown Satuan
+  String? _selectedSatuan;
+
+  // Opsi Satuan (Sesuai Backend Anda)
+  final List<String> _satuanOptions = ["kg", "gram", "liter", "ml", "pcs", "pak", "unit"];
 
   @override
   void initState() {
     super.initState();
     _namaBahanController = TextEditingController(text: widget.bahanBaku?.namaBahan ?? '');
     _stokController = TextEditingController(text: widget.bahanBaku?.stok.toString() ?? '');
-    _satuanController = TextEditingController(text: widget.bahanBaku?.satuan ?? '');
 
+    // Set nilai awal dropdown jika mode edit
     if (widget.bahanBaku != null) {
-      print('--- DEBUG [FormScreen] Mode: Edit ---');
-    } else {
-      print('--- DEBUG [FormScreen] Mode: Create ---');
+      // Pastikan nilai dari backend ada di dalam list opsi, jika tidak, null atau default
+      if (_satuanOptions.contains(widget.bahanBaku!.satuan)) {
+        _selectedSatuan = widget.bahanBaku!.satuan;
+      } else {
+        _selectedSatuan = null; // Atau default value lainnya
+      }
+    }
+
+    if (kDebugMode) {
+      print('[Debug] FormBahan Init. Mode: ${widget.bahanBaku == null ? "Create" : "Edit"}');
     }
   }
 
@@ -36,106 +51,208 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
   void dispose() {
     _namaBahanController.dispose();
     _stokController.dispose();
-    _satuanController.dispose();
     super.dispose();
   }
 
-
   void _saveBahanBaku() {
     if (_formKey.currentState!.validate()) {
-
-      // --- PERUBAHAN DI SINI ---
       final newBahanBaku = BahanBaku(
         id: widget.bahanBaku?.id,
-        // 'bahanBakuID' dihapus
         namaBahan: _namaBahanController.text,
         stok: int.tryParse(_stokController.text) ?? 0,
-        satuan: _satuanController.text,
+        satuan: _selectedSatuan!, // Pasti ada karena validator
         tenantID: widget.tenantID,
       );
-      // --- AKHIR PERUBAHAN ---
 
-      print('--- DEBUG [FormScreen] Menyimpan data ---');
-      print('Data: ${newBahanBaku.toJson()}');
-
+      if (kDebugMode) {
+        print('[Debug] FormBahan: Data valid. Mengirim: ${newBahanBaku.toJson()}');
+      }
       Navigator.of(context).pop(newBahanBaku);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // ... (Build method Anda tetap sama, tidak perlu diubah) ...
+    final isEdit = widget.bahanBaku != null;
+
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(widget.bahanBaku == null
-            ? 'Tambah Bahan Baku'
-            : 'Edit Bahan Baku'),
+        title: Text(
+            isEdit ? 'Edit Bahan Baku' : 'Tambah Bahan Baku',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: Colors.black87,
+        centerTitle: true,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Card(
-          elevation: 4,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.all(24.0),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // HEADER VISUAL (Ikon Hijau Besar)
+              Center(
+                child: Container(
+                  width: 80, height: 80,
+                  margin: const EdgeInsets.only(bottom: 32, top: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.grass_rounded, size: 40, color: Colors.green),
+                ),
+              ),
+
+              _buildLabel("Informasi Bahan"),
+              const SizedBox(height: 16),
+
+              // Input Nama
+              _buildTextField(
+                controller: _namaBahanController,
+                label: "Nama Bahan",
+                hint: "Contoh: Tepung Terigu, Gula Pasir",
+                icon: Icons.eco_outlined,
+                validator: (v) => (v == null || v.isEmpty) ? "Nama bahan wajib diisi" : null,
+              ),
+
+              const SizedBox(height: 20),
+
+              // Row untuk Stok dan Satuan
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start, // Align top agar error msg sejajar
                 children: [
-                  TextFormField(
-                    controller: _namaBahanController,
-                    decoration: InputDecoration(
-                      labelText: 'Nama Bahan',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      prefixIcon: const Icon(Icons.grass_outlined),
+                  // Input Stok
+                  Expanded(
+                    flex: 3,
+                    child: _buildTextField(
+                      controller: _stokController,
+                      label: "Stok Awal",
+                      hint: "0",
+                      icon: Icons.layers_outlined,
+                      isNumber: true,
+                      validator: (v) => (v == null || v.isEmpty) ? "Wajib" : null,
                     ),
-                    validator: (value) { /* ... */ },
                   ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _stokController,
-                    decoration: InputDecoration(
-                      labelText: 'Stok',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      prefixIcon: const Icon(Icons.numbers),
-                    ),
-                    keyboardType: TextInputType.number,
-                    validator: (value) { /* ... */ },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _satuanController,
-                    decoration: InputDecoration(
-                      labelText: 'Satuan',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      prefixIcon: const Icon(Icons.straighten),
-                    ),
-                    validator: (value) { /* ... */ },
-                  ),
-                  const SizedBox(height: 24),
-                  Center(
-                    child: ElevatedButton(
-                      onPressed: _saveBahanBaku,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 40, vertical: 15),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
+                  const SizedBox(width: 16),
+
+                  // Dropdown Satuan (REVISI)
+                  Expanded(
+                    flex: 2,
+                    child: DropdownButtonFormField<String>(
+                      value: _selectedSatuan,
+                      icon: const Icon(Icons.arrow_drop_down_circle, color: Colors.green),
+                      decoration: InputDecoration(
+                        labelText: "Satuan",
+                        labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+                        filled: true,
+                        fillColor: const Color(0xFFF9FAFB),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.grey.shade200)),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.green, width: 1.5)),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
                       ),
-                      child: const Text('Simpan Bahan Baku',
-                          style: TextStyle(fontSize: 16)),
+                      style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w500),
+                      items: _satuanOptions.map((String value) {
+                        return DropdownMenuItem<String>(
+                          value: value,
+                          child: Text(value),
+                        );
+                      }).toList(),
+                      onChanged: (newValue) {
+                        setState(() {
+                          _selectedSatuan = newValue;
+                        });
+                      },
+                      validator: (v) => v == null ? "Pilih" : null,
                     ),
                   ),
                 ],
               ),
-            ),
+
+              const SizedBox(height: 40),
+
+              // Tombol Simpan
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: ElevatedButton(
+                  onPressed: _saveBahanBaku,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green[700], // Warna tema hijau
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 4,
+                    shadowColor: Colors.green.withOpacity(0.3),
+                  ),
+                  child: Text(
+                    'Simpan Data',
+                    style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  // --- WIDGET HELPER ---
+
+  Widget _buildLabel(String text) {
+    return Text(
+      text.toUpperCase(),
+      style: GoogleFonts.poppins(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Colors.grey[500],
+          letterSpacing: 1.2
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    bool isNumber = false,
+    String? Function(String?)? validator,
+  }) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
+      validator: validator,
+      style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w500),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        hintStyle: GoogleFonts.poppins(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
+        labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+        prefixIcon: Icon(icon, color: Colors.green[300]), // Ikon hijau muda
+        filled: true,
+        fillColor: const Color(0xFFF9FAFB),
+
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.grey.shade200),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.green[300]!, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Colors.redAccent, width: 1),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+        ),
+        contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
       ),
     );
   }

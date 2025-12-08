@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:produk_coba_coba/src/akuntansi/models/akun_kas.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/accounting_service.dart';
 import 'akun_kas_form_screen.dart'; // Impor form baru
 
 class AkunKasListScreen extends StatefulWidget {
@@ -18,7 +18,7 @@ class AkunKasListScreen extends StatefulWidget {
 }
 
 class _AkunKasListScreenState extends State<AkunKasListScreen> {
-  final ApiService _apiService = ApiService();
+  final AccountingService _apiService = AccountingService();
   late Future<List<AkunKas>> _akunKasFuture;
 
   @override
@@ -29,7 +29,6 @@ class _AkunKasListScreenState extends State<AkunKasListScreen> {
 
   void _loadAkunKas() {
     setState(() {
-      // --- PERBAIKAN: Kirim tenantID ---
       _akunKasFuture = _apiService.getAkunKas(widget.tenantID);
     });
   }

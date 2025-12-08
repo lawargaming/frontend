@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart'; // <-- PERBAIKAN: Tambahkan impor ini
 import 'package:produk_coba_coba/src/akuntansi/models/pembelian.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/accounting_service.dart';
 import 'pembelian_form_screen.dart'; // Impor form baru
 
 class PembelianListScreen extends StatefulWidget {
@@ -23,7 +23,7 @@ class PembelianListScreen extends StatefulWidget {
 }
 
 class _PembelianListScreenState extends State<PembelianListScreen> {
-  final ApiService _apiService = ApiService();
+  final AccountingService _apiService = AccountingService();
   late Future<List<Pembelian>> _pembelianFuture;
 
   @override

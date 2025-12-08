@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
 import 'package:produk_coba_coba/src/inventori/models/produk.dart'; // <-- IMPOR BARU
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/accounting_service.dart';
+import 'package:produk_coba_coba/services/inventory_service.dart';
 
 class PenjualanFormScreen extends StatefulWidget {
   final Penjualan? penjualan;
@@ -23,7 +24,8 @@ class PenjualanFormScreen extends StatefulWidget {
 
 class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  final ApiService _apiService = ApiService();
+  final AccountingService _accountingService = AccountingService();
+  final InventoryService _inventoryService = InventoryService();
 
   // Controller untuk header
   late TextEditingController _tanggalController;
@@ -67,7 +69,7 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
     setState(() => _isLoading = true);
     try {
       // Muat daftar Produk
-      final produkList = await _apiService.getProduk(widget.tenantID);
+      final produkList = await _inventoryService.getProduk(widget.tenantID);
 
       if (mounted) {
         setState(() {
@@ -139,10 +141,14 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
         id: widget.penjualan?.id,
         tanggalPenjualan: _selectedDate.toIso8601String(),
         nomorFaktur: _nomorFakturController.text,
+
+        // [BARU] Tambahkan default value atau dropdown di UI
+        jenisPenjualan: 'dine-in', // Default sementara, idealnya tambahkan dropdown input
+
         namaPelanggan: _namaPelangganController.text,
         statusPembayaran: _selectedStatus,
         itemPenjualan: _items,
-        totalBiaya: _totalBiaya, // Gunakan total yang sudah dihitung
+        totalBiaya: _totalBiaya,
         sisaTagihan: sisaTagihan,
         tenantID: widget.tenantID,
         penggunaID: widget.penggunaID,

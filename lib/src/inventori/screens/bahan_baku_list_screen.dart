@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter/foundation.dart'; // Untuk kDebugMode
+
+// Models & Services
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
 import 'package:produk_coba_coba/src/inventori/screens/bahan_baku_form_screen.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/inventory_service.dart';
 
 class BahanBakuListScreen extends StatefulWidget {
   final String tenantID;
@@ -12,151 +18,342 @@ class BahanBakuListScreen extends StatefulWidget {
 }
 
 class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
-  // ... (initState, _loadBahanBaku, _navigateToAddBahanBaku, _navigateToEditBahanBaku tetap sama) ...
-  final ApiService _apiService = ApiService();
-  late Future<List<BahanBaku>> _bahanBakuFuture;
+  final InventoryService _apiService = InventoryService();
+
+  List<BahanBaku> _allBahan = [];
+  List<BahanBaku> _filteredBahan = [];
+  bool _isLoading = true;
+
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadBahanBaku();
+    _searchController.addListener(_onSearchChanged);
   }
 
-  void _loadBahanBaku() {
-    print('--- DEBUG [ListScreen] Memuat Bahan Baku untuk Tenant ID: ${widget.tenantID} ---');
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    final query = _searchController.text.toLowerCase();
     setState(() {
-      _bahanBakuFuture = _apiService.getBahanBaku(widget.tenantID);
+      _filteredBahan = _allBahan.where((item) {
+        return item.namaBahan.toLowerCase().contains(query);
+      }).toList();
     });
   }
 
-  void _navigateToAddBahanBaku() async {
-    print('--- DEBUG [ListScreen] Membuka Form (Mode Create) ---');
+  Future<void> _loadBahanBaku() async {
+    setState(() => _isLoading = true);
+    try {
+      if (kDebugMode) print('[Debug] BahanBakuList: Memuat data...');
+      final data = await _apiService.getBahanBaku(widget.tenantID);
+
+      if (kDebugMode) print('[Debug] BahanBakuList: Ditemukan ${data.length} item.');
+
+      setState(() {
+        _allBahan = data;
+        _filteredBahan = data;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal memuat: $e')));
+      }
+    }
+  }
+
+  void _navigateToAddBahan() async {
+    HapticFeedback.mediumImpact();
+    if (kDebugMode) print('[Debug] Navigasi: Buka Form Tambah Bahan');
+
     final result = await Navigator.of(context).push<BahanBaku>(
       MaterialPageRoute(
         builder: (context) => BahanBakuFormScreen(tenantID: widget.tenantID),
       ),
     );
+
     if (result != null) {
-      print('--- DEBUG [ListScreen] Menerima data dari Form (Create): ${result.toJson()} ---');
       try {
+        if (kDebugMode) print('[Debug] BahanBakuList: Simpan data baru...');
         await _apiService.createBahanBaku(result);
         _loadBahanBaku();
-      } catch (e) { /* ... error handling ... */ }
-    } else {
-      print('--- DEBUG [ListScreen] Form (Create) ditutup tanpa data (Batal) ---');
-    }
-  }
-
-  void _navigateToEditBahanBaku(BahanBaku bahanBaku) async {
-    print('--- DEBUG [ListScreen] Membuka Form (Mode Edit) untuk: ${bahanBaku.namaBahan} ---');
-    final result = await Navigator.of(context).push<BahanBaku>(
-      MaterialPageRoute(
-        builder: (context) =>
-            BahanBakuFormScreen(bahanBaku: bahanBaku, tenantID: widget.tenantID),
-      ),
-    );
-    if (result != null) {
-      print('--- DEBUG [ListScreen] Menerima data dari Form (Edit): ${result.toJson()} ---');
-      try {
-        await _apiService.updateBahanBaku(result);
-        _loadBahanBaku();
-      } catch (e) { /* ... error handling ... */ }
-    } else {
-      print('--- DEBUG [ListScreen] Form (Edit) ditutup tanpa data (Batal) ---');
-    }
-  }
-
-
-  void _deleteBahanBaku(String id) async { // <-- Parameter diubah
-    // --- DEBUG ---
-    print('--- DEBUG [ListScreen] Mencoba menghapus BahanBaku _id: $id ---');
-    // --- AKHIR DEBUG ---
-
-    try {
-      await _apiService.deleteBahanBaku(id); // <-- Pass _id
-      _loadBahanBaku();
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus bahan baku: $e')),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Bahan baku berhasil ditambahkan'), backgroundColor: Colors.green)
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red)
+          );
+        }
       }
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Daftar Bahan Baku'),
-      ),
-      body: FutureBuilder<List<BahanBaku>>(
-        future: _bahanBakuFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
+  // --- MODERN ACTION SHEET ---
+  void _showActionSheet(BahanBaku bahan) {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 20),
 
-          if (snapshot.hasError) {
-            print('--- DEBUG [ListScreen] FutureBuilder Error: ${snapshot.error} ---');
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
+              // Header Item
+              Text(bahan.namaBahan, style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold)),
+              Text("Stok: ${bahan.stok} ${bahan.satuan}", style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600])),
+              const SizedBox(height: 24),
 
-          // Cek null secara eksplisit (ini adalah perbaikan utama)
-          if (!snapshot.hasData || snapshot.data == null) {
-            print('--- DEBUG [ListScreen] Snapshot tidak punya data atau data null ---');
-            return const Center(child: Text('Tidak ada data bahan baku.'));
-          }
-
-          // Dari sini, kita aman menggunakan snapshot.data!
-          final bahanBakuList = snapshot.data!;
-
-          if (bahanBakuList.isEmpty) {
-            return const Center(child: Text('Tidak ada bahan baku.'));
-          }
-
-          return ListView.builder(
-            itemCount: bahanBakuList.length,
-            itemBuilder: (context, index) {
-              final bahanBaku = bahanBakuList[index];
-              return Card(
-                // ... (ListTile UI tetap sama) ...
-                child: ListTile(
-                  title: Text(bahanBaku.namaBahan, /* ... */),
-                  subtitle: Text('Stok: ${bahanBaku.stok} ${bahanBaku.satuan}'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit, color: Colors.blueAccent),
-                        onPressed: () => _navigateToEditBahanBaku(bahanBaku),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.redAccent),
-                        onPressed: () {
-                          // --- PERUBAHAN DI SINI ---
-                          // Pastikan 'id' tidak null sebelum menghapus
-                          if (bahanBaku.id != null && bahanBaku.id!.isNotEmpty) {
-                            _deleteBahanBaku(bahanBaku.id!); // Kirim _id
-                          } else {
-                            print('ERROR: _id bahan baku null atau kosong!');
-                          }
-                          // --- AKHIR PERUBAHAN ---
-                        },
-                      ),
-                    ],
-                  ),
-                  onTap: () => _navigateToEditBahanBaku(bahanBaku),
+              // Tombol Edit
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)),
+                  child: const Icon(Icons.edit_outlined, color: Colors.blue),
                 ),
-              );
-            },
-          );
-        },
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _navigateToAddBahanBaku,
-        child: const Icon(Icons.add),
+                title: Text("Edit Data", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _navigateToEdit(bahan);
+                },
+              ),
+
+              const SizedBox(height: 8),
+
+              // Tombol Hapus
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(10)),
+                  child: const Icon(Icons.delete_outline, color: Colors.red),
+                ),
+                title: Text("Hapus Data", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.red)),
+                subtitle: Text("Aksi ini tidak dapat dibatalkan", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _confirmDelete(bahan);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _navigateToEdit(BahanBaku bahan) async {
+    if (kDebugMode) print('[Debug] Navigasi: Buka Form Edit ID: ${bahan.id}');
+
+    final result = await Navigator.of(context).push<BahanBaku>(
+      MaterialPageRoute(
+        builder: (context) => BahanBakuFormScreen(bahanBaku: bahan, tenantID: widget.tenantID),
       ),
     );
+
+    if (result != null) {
+      try {
+        await _apiService.updateBahanBaku(result);
+        _loadBahanBaku();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Data diperbarui'), backgroundColor: Colors.blue)
+          );
+        }
+      } catch (e) {
+        // Handle error
+      }
+    }
+  }
+
+  void _confirmDelete(BahanBaku bahan) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text("Hapus Bahan Baku?"),
+        content: Text("Anda yakin ingin menghapus '${bahan.namaBahan}'?", style: GoogleFonts.poppins()),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("Batal", style: TextStyle(color: Colors.grey))
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, elevation: 0),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (bahan.id != null) {
+                try {
+                  await _apiService.deleteBahanBaku(bahan.id!);
+                  _loadBahanBaku();
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data dihapus')));
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
+                }
+              }
+            },
+            child: const Text("Hapus", style: TextStyle(color: Colors.white)),
+          )
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const bgColor = Color(0xFFF8F9FA);
+
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: AppBar(
+        title: Text('Bahan Baku', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        foregroundColor: Colors.black87,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: Column(
+        children: [
+          // 1. SEARCH BAR (Sticky)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 5))],
+            ),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: "Cari bahan baku...",
+                hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
+                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                filled: true,
+                fillColor: const Color(0xFFF3F4F6),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              ),
+            ),
+          ),
+
+          // 2. LIST CONTENT
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _filteredBahan.isEmpty
+                ? Center(child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.grass_outlined, size: 64, color: Colors.grey[300]),
+                const SizedBox(height: 16),
+                Text("Belum ada bahan baku", style: GoogleFonts.poppins(color: Colors.grey)),
+              ],
+            ))
+                : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _filteredBahan.length,
+              itemBuilder: (context, index) {
+                final item = _filteredBahan[index];
+                return _buildBahanCard(item);
+              },
+            ),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _navigateToAddBahan,
+        backgroundColor: Colors.green[700], // Warna Hijau untuk Bahan Baku
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: Text("Bahan Baru", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
+      ),
+    );
+  }
+
+  Widget _buildBahanCard(BahanBaku bahan) {
+    final bool isStokAman = bahan.stok > 5; // Logika sederhana visualisasi stok
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2))],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _showActionSheet(bahan),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
+              children: [
+                // ICON IDENTITAS
+                Container(
+                  width: 50, height: 50,
+                  decoration: BoxDecoration(
+                    color: Colors.green.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.grass, color: Colors.green),
+                ),
+                const SizedBox(width: 16),
+
+                // TEXT INFO
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        bahan.namaBahan,
+                        style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15),
+                      ),
+                      const SizedBox(height: 4),
+                      // Chip Stok Modern
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                            color: isStokAman ? Colors.green[50] : Colors.red[50],
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: isStokAman ? Colors.green[100]! : Colors.red[100]!)
+                        ),
+                        child: Text(
+                          "Stok: ${bahan.stok} ${bahan.satuan}",
+                          style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: isStokAman ? Colors.green[700] : Colors.red[700]
+                          ),
+                        ),
+                      )
+                    ],
+                  ),
+                ),
+
+                const Icon(Icons.more_vert, color: Colors.grey),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ).animate().fadeIn().slideY(begin: 0.1);
   }
 }

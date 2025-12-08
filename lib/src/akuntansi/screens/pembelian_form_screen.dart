@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'package:produk_coba_coba/src/akuntansi/models/pembelian.dart';
 import 'package:produk_coba_coba/src/akuntansi/models/akun_kas.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/accounting_service.dart';
+import 'package:produk_coba_coba/services/inventory_service.dart';
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
 
 class PembelianFormScreen extends StatefulWidget {
@@ -26,7 +27,8 @@ class PembelianFormScreen extends StatefulWidget {
 
 class _PembelianFormScreenState extends State<PembelianFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  final ApiService _apiService = ApiService();
+  final AccountingService _accountingService = AccountingService();
+  final InventoryService _inventoryService = InventoryService();
 
   late TextEditingController _tanggalController;
   late TextEditingController _supplierController;
@@ -72,10 +74,10 @@ class _PembelianFormScreenState extends State<PembelianFormScreen> {
   Future<void> _loadDependencies() async {
     setState(() => _isLoading = true);
     try {
-      // Muat Akun Kas dan Bahan Baku secara bersamaan
-      final kasListFuture = _apiService.getAkunKas(widget.tenantID);
-      final bahanBakuFuture = _apiService.getBahanBaku(widget.tenantID);
-
+      // --- PERBAIKAN: Panggil service yang benar ---
+      final kasListFuture = _accountingService.getAkunKas(widget.tenantID);
+      final bahanBakuFuture = _inventoryService.getBahanBaku(widget.tenantID);
+      // --- AKHIR PERBAIKAN ---
       final results = await Future.wait([kasListFuture, bahanBakuFuture]);
 
       if (mounted) {

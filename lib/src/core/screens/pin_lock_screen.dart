@@ -6,8 +6,11 @@ import 'package:flutter/services.dart'; // <-- IMPOR BARU UNTUK HAPTIC FEEDBACK
 import 'package:produk_coba_coba/src/core/models/pengguna.dart';
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/core_service.dart';
 import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
+import 'package:flutter_animate/flutter_animate.dart'; // Wajib ada
+import 'package:google_fonts/google_fonts.dart'; // <-- PERBAIKAN 1: Tambahkan impor
+
 
 // (Kelas PinLockArguments Anda tetap sama)
 class PinLockArguments {
@@ -34,7 +37,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
   bool _isLoading = false;
   String _errorMessage = '';
 
-  final ApiService _dataService = ApiService();
+  final CoreService _dataService = CoreService();
 
   @override
   void didChangeDependencies() {
@@ -95,35 +98,48 @@ class _PinLockScreenState extends State<PinLockScreen> {
       _errorMessage = '';
     });
 
-    if (kDebugMode) {
-      print('[Debug] PinLockScreen: === BYPASS "DOBRAK PAKSA" AKTIF ===');
-    }
+    try {
+      bool isValid = true;
 
-    // --- LOGIKA "DOBRAK PAKSA" (SESUAI PERMINTAAN) ---
-    await Future.delayed(const Duration(milliseconds: 500));
-    const bool success = true; // Langsung anggap benar
-    // --- AKHIR LOGIKA "DOBRAK PAKSA" ---
+      // ... logika bypass dihapus/komentar ...
 
-    if (!mounted) return;
+      // Real Check
+      if (_selectedPengguna?.id != null) {
+        // [PERBAIKAN] Kirim _args.tenant.id ke service
+        isValid = await _dataService.verifyPenggunaPin(
+            _selectedPengguna!.id!,
+            _pin,
+            _args.tenant.id // <-- TAMBAHKAN INI
+        );
+      }
 
-    if (success) {
-      if (kDebugMode) print('[Debug] PinLockScreen: PIN Benar (Bypass). Navigasi ke /user_dashboard');
-      Navigator.pop(context); // Tutup modal
-      Navigator.of(context).pushReplacementNamed(
-        '/user_dashboard',
-        arguments: UserDashboardArguments(
-          profile: _args.profile,
-          tenant: _args.tenant,
-          pengguna: _selectedPengguna!,
-        ),
-      );
-    } else {
-      if (kDebugMode) print('[Debug] PinLockScreen: PIN Salah.');
-      HapticFeedback.vibrate(); // Getar kuat untuk error
+      if (!mounted) return;
+
+      if (isValid) {
+        // ... (Logika sukses tetap sama) ...
+        Navigator.pop(context);
+        Navigator.of(context).pushReplacementNamed(
+          '/user_dashboard',
+          arguments: UserDashboardArguments(
+            profile: _args.profile,
+            tenant: _args.tenant,
+            pengguna: _selectedPengguna!,
+          ),
+        );
+      } else {
+        // ... (Logika gagal tetap sama) ...
+        HapticFeedback.vibrate();
+        setModalState(() {
+          _isLoading = false;
+          _errorMessage = 'PIN Salah / Gagal Verifikasi';
+          _pin = '';
+        });
+      }
+    } catch (e) {
+      // ... catch tetap sama ...
       setModalState(() {
         _isLoading = false;
-        _errorMessage = 'PIN Salah';
-        _pin = '';
+        _errorMessage = 'Terjadi Kesalahan: $e';
       });
     }
   }
@@ -131,222 +147,281 @@ class _PinLockScreenState extends State<PinLockScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Tentukan jumlah kolom grid berdasarkan lebar layar
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final int crossAxisCount = (screenWidth > 600) ? 4 : 3; // 4 kolom di tablet, 3 di HP
 
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(_args.tenant.namaToko),
+        title: Text(_args.tenant.namaToko, style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w600)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
         automaticallyImplyLeading: false,
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32.0, vertical: 24.0), // Padding disesuaikan
-            child: Column(
-              children: [
-                CircleAvatar(
-                  radius: 36,
-                  backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
-                  child: Text(
-                    _args.profile.username.isNotEmpty
-                        ? _args.profile.username[0].toUpperCase()
-                        : 'A',
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Pilih Pengguna',
-                  style: theme.textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  'Sentuh nama Anda untuk memasukkan PIN',
-                  textAlign: TextAlign.center, // Pastikan center
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(color: Colors.grey[600]),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: crossAxisCount,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                // --- PERBAIKAN: Aspek Rasio Disesuaikan ---
-                // Dibuat sedikit lebih tinggi (0.85) agar konten muat
-                childAspectRatio: 0.85,
-              ),
-              itemCount: _args.penggunaList.length,
-              itemBuilder: (context, index) {
-                final pengguna = _args.penggunaList[index];
-                return InkWell(
-                  onTap: () => _onPenggunaTap(pengguna),
-                  borderRadius: BorderRadius.circular(16),
-                  child: Card(
-                    elevation: 2,
-                    shadowColor: theme.colorScheme.primary.withOpacity(0.2),
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
-                    child: Column(
-                      // --- PERBAIKAN: MENGHILANGKAN RenderFlex OVERFLOW ---
-                      // Hapus Spacer dan SizedBox(height: 16)
-                      // Gunakan mainAxisAlignment untuk menata
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircleAvatar(
-                          radius: 32,
-                          backgroundColor:
-                          theme.colorScheme.primary.withOpacity(0.1),
-                          child: Text(
-                            pengguna.nama.isNotEmpty
-                                ? pengguna.nama[0].toUpperCase()
-                                : '?',
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        // Beri jarak terkontrol
-                        const SizedBox(height: 12),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4.0), // Padding kecil
-                          child: Text(
-                            pengguna.nama,
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1, // Pastikan tidak 'wrap'
-                            style: theme.textTheme.bodyLarge
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        Text(
-                          pengguna.role.toUpperCase(),
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: Colors.grey[600]),
-                        ),
-                      ],
-                      // --- AKHIR PERBAIKAN ---
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // Logika Kolom Grid
+          int crossAxisCount = 2;
+          if (constraints.maxWidth > 600) crossAxisCount = 3; // Tablet
+          if (constraints.maxWidth > 1000) crossAxisCount = 4; // Web
+
+          return Center(
+            child: Container(
+              // [PENTING] Batasi lebar maksimal konten.
+              // Di Tablet/Web, konten akan tetap di tengah max 800px, tidak melebar penuh.
+              constraints: const BoxConstraints(maxWidth: 800),
+              child: Column(
+                children: [
+                  const SizedBox(height: 50),
+
+                  // Logo / Avatar Toko
+                  Hero(
+                    tag: 'store_avatar',
+                    child: CircleAvatar(
+                      radius: 45,
+                      backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
+                      child: Text(
+                        _args.tenant.namaToko.isNotEmpty ? _args.tenant.namaToko[0].toUpperCase() : 'T',
+                        style: GoogleFonts.poppins(fontSize: 32, fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
+                      ),
+                    ),
+                  ).animate().scale(duration: 500.ms, curve: Curves.elasticOut),
+
+                  const SizedBox(height: 24),
+
+                  Text(
+                    "Selamat Datang",
+                    style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[500]),
+                  ).animate().fadeIn().slideY(begin: 0.5),
+
+                  Text(
+                    _args.tenant.namaToko,
+                    style: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87),
+                    textAlign: TextAlign.center,
+                  ).animate().fadeIn(delay: 100.ms),
+
+                  const SizedBox(height: 40),
+
+                  // Grid User
+                  Expanded(
+                    child: GridView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: crossAxisCount,
+                        crossAxisSpacing: 20,
+                        mainAxisSpacing: 20,
+                        childAspectRatio: 0.85, // Sedikit lebih tinggi agar muat teks
+                      ),
+                      itemCount: _args.penggunaList.length,
+                      itemBuilder: (context, index) {
+                        return _buildUserCard(_args.penggunaList[index], index);
+                      },
                     ),
                   ),
-                );
-              },
+                ],
+              ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
-
-  // --- UI PIN PAD (Tidak ada perubahan, sudah bagus) ---
-  Widget _buildPinPad() {
+  Widget _buildUserCard(Pengguna pengguna, int index) {
     final theme = Theme.of(context);
-    return StatefulBuilder(
-      builder: (context, setModalState) {
-        return Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surface, // Warna putih
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(24),
-              topRight: Radius.circular(24),
-            ),
-          ),
+    final isSelected = _selectedPengguna?.id == pengguna.id;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      transform: isSelected ? Matrix4.translationValues(0, -5, 0) : Matrix4.identity(), // Efek naik saat dipilih
+      child: Card(
+        elevation: isSelected ? 8 : 2,
+        shadowColor: isSelected ? theme.colorScheme.primary.withOpacity(0.3) : Colors.black12,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: isSelected ? BorderSide(color: theme.colorScheme.primary, width: 2) : BorderSide.none
+        ),
+        child: InkWell(
+          onTap: () => _onPenggunaTap(pengguna),
+          borderRadius: BorderRadius.circular(20),
           child: Padding(
-            padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).padding.bottom + 16,
-                top: 16,
-                left: 16,
-                right: 16),
+            padding: const EdgeInsets.all(16.0),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'Masukkan PIN untuk',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(color: Colors.grey[600]),
-                ),
-                Text(
-                  _selectedPengguna?.nama ?? '',
-                  style: theme.textTheme.headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 32),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(6, (index) {
-                    return AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.symmetric(horizontal: 10),
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _errorMessage.isNotEmpty
-                            ? theme.colorScheme.error // Merah saat error
-                            : (index < _pin.length
-                            ? theme.colorScheme.primary // Terisi
-                            : Colors.grey[300]), // Kosong
-                      ),
-                    );
-                  }),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 24,
-                  child: _isLoading
-                      ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                      : Text(
-                    _errorMessage,
-                    style: TextStyle(
-                        color: theme.colorScheme.error,
-                        fontWeight: FontWeight.w600),
+                // Avatar
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: isSelected ? theme.colorScheme.primary : Colors.grey[100],
+                  child: Text(
+                    pengguna.nama.isNotEmpty ? pengguna.nama[0].toUpperCase() : '?',
+                    style: GoogleFonts.poppins(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: isSelected ? Colors.white : theme.colorScheme.primary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 16),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    childAspectRatio: 1.5,
+
+                // Nama (Flexible agar tidak overflow)
+                Flexible(
+                  child: Text(
+                    pengguna.nama,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        color: isSelected ? theme.colorScheme.primary : Colors.black87
+                    ),
                   ),
-                  itemCount: 12,
-                  itemBuilder: (context, index) {
-                    String label;
-                    if (index == 9) {
-                      label = 'clear';
-                    } else if (index == 10) {
-                      label = '0';
-                    } else if (index == 11) {
-                      label = 'back';
-                    } else {
-                      label = (index + 1).toString();
-                    }
-                    return _buildPinButton(label, setModalState);
-                  },
+                ),
+
+                const SizedBox(height: 4),
+
+                // Role (Flexible)
+                Flexible(
+                  child: Text(
+                    pengguna.role.toUpperCase(),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey[500], letterSpacing: 1.0),
+                  ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    ).animate().fadeIn(delay: (index * 100).ms).slideY(begin: 0.1);
+  }
+
+  // [REVISI] Widget Pin Pad yang Responsif & Aman dari Error Overflow
+  Widget _buildPinPad() {
+    final theme = Theme.of(context);
+    final size = MediaQuery.of(context).size;
+
+    // Logika Lebar:
+    // Di HP: Lebar penuh (size.width)
+    // Di Tablet: Batasi lebar (misal 450) agar tombol tidak terlalu gepeng
+    double pinPadWidth = size.width > 600 ? 450 : size.width;
+
+    // Logika Rasio Tombol:
+    // HP (Layar Tinggi): Tombol agak tinggi (1.6)
+    // Tablet/Landscape (Layar Pendek): Tombol lebih pipih (2.2)
+    double buttonRatio = size.height < 700 ? 2.2 : 1.6;
+
+    return StatefulBuilder(
+      builder: (context, setModalState) {
+        // Gunakan Align bottomCenter agar menempel di bawah
+        return Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            width: pinPadWidth,
+            // Batasi tinggi maksimal agar tidak menutupi seluruh layar
+            constraints: BoxConstraints(
+              maxHeight: size.height * 0.85,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              // Radius hanya di sudut atas
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20)],
+            ),
+            child: SingleChildScrollView(
+              child: Padding(
+                // Padding bawah disesuaikan dengan safe area (gesture bar HP)
+                padding: EdgeInsets.fromLTRB(
+                    24,
+                    16,
+                    24,
+                    MediaQuery.of(context).padding.bottom + 24 // Tambahan padding bawah
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Handle Bar
+                    Container(
+                      width: 50, height: 5,
+                      margin: const EdgeInsets.only(bottom: 24),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+
+                    Text(
+                      'Masukkan PIN',
+                      style: GoogleFonts.poppins(color: Colors.grey[500], fontSize: 14),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _selectedPengguna?.nama ?? '',
+                      style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black87),
+                      textAlign: TextAlign.center,
+                    ),
+
+                    const SizedBox(height: 30),
+
+                    // Indikator PIN (Dots)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(6, (index) {
+                        return AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          margin: const EdgeInsets.symmetric(horizontal: 8),
+                          width: 16, height: 16,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _errorMessage.isNotEmpty
+                                ? Colors.redAccent
+                                : (index < _pin.length ? theme.colorScheme.primary : Colors.grey[200]),
+                            border: index < _pin.length ? null : Border.all(color: Colors.grey[300]!),
+                          ),
+                        );
+                      }),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Pesan Error
+                    SizedBox(
+                      height: 24,
+                      child: _isLoading
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : Text(
+                        _errorMessage,
+                        style: GoogleFonts.poppins(color: Colors.redAccent, fontWeight: FontWeight.w600, fontSize: 12),
+                      ),
+                    ),
+
+                    const SizedBox(height: 10),
+
+                    // Keypad Grid
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        childAspectRatio: buttonRatio,
+                        mainAxisSpacing: 16,
+                        crossAxisSpacing: 24,
+                      ),
+                      itemCount: 12,
+                      itemBuilder: (context, index) {
+                        String label;
+                        if (index == 9) label = 'clear';
+                        else if (index == 10) label = '0';
+                        else if (index == 11) label = 'back';
+                        else label = (index + 1).toString();
+
+                        return _buildPinButton(label, setModalState);
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -354,38 +429,51 @@ class _PinLockScreenState extends State<PinLockScreen> {
     );
   }
 
+  // [REVISI] Tombol Keypad yang Lebih Cantik & Modern
   Widget _buildPinButton(String label, StateSetter setModalState) {
-    Widget content;
     final theme = Theme.of(context);
-    bool isNumber = (label != 'clear' && label != 'back');
+    Widget content;
+    bool isAction = (label == 'clear' || label == 'back');
 
     if (label == 'clear') {
-      content =
-          Icon(Icons.cancel_outlined, size: 28, color: theme.colorScheme.error);
+      // Tombol Clear jadi teks kecil "Lupa?" atau Icon Close
+      content = Text("BATAL", style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey));
     } else if (label == 'back') {
-      content = Icon(Icons.backspace_outlined,
-          size: 26, color: theme.colorScheme.onSurface.withOpacity(0.7));
+      content = const Icon(Icons.backspace_rounded, size: 24, color: Colors.black54);
     } else {
       content = Text(
         label,
-        style: theme.textTheme.headlineMedium
-            ?.copyWith(fontWeight: FontWeight.w600),
+        style: GoogleFonts.poppins(fontSize: 26, fontWeight: FontWeight.w500, color: Colors.black87),
+      );
+    }
+
+    // Jika tombol aksi (bukan angka), hilangkan efek lingkaran
+    if (isAction && label == 'clear') {
+      return Center(
+          child: InkWell(
+              onTap: () => Navigator.pop(context), // Tutup modal
+              child: Padding(padding: const EdgeInsets.all(8), child: content)
+          )
       );
     }
 
     return Material(
-      color: isNumber
-          ? Colors.grey.shade100
-          : Colors.transparent,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
+      color: Colors.transparent,
       child: InkWell(
-        onTap: () {
-          _onPinInput(label, setModalState);
-        },
-        child: AspectRatio(
-          aspectRatio: 1.0,
-          child: Center(child: content),
+        onTap: () => _onPinInput(label, setModalState),
+        borderRadius: BorderRadius.circular(100),
+        // Efek tekan (Splash)
+        splashColor: theme.colorScheme.primary.withOpacity(0.1),
+        highlightColor: Colors.grey[100],
+        child: Container(
+          decoration: isAction
+              ? null
+              : BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.grey[200]!), // Border tipis elegan
+          ),
+          alignment: Alignment.center,
+          child: content,
         ),
       ),
     );

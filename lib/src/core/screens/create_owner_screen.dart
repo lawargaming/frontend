@@ -1,3 +1,5 @@
+// [HARAP TIMPA SELURUH FILE create_owner_screen.dart]
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,10 +7,14 @@ import 'package:produk_coba_coba/src/core/models/pengguna.dart';
 import 'package:produk_coba_coba/src/core/models/posisi.dart';
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/src/core/models/permission.dart';
+import 'package:produk_coba_coba/services/core_service.dart';
 import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
 
-// Argumen (tetap sama)
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:pinput/pinput.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 class CreateOwnerArguments {
   final Akun profile;
   final Tenant tenant;
@@ -16,7 +22,16 @@ class CreateOwnerArguments {
 }
 
 class CreateOwnerScreen extends StatefulWidget {
-  const CreateOwnerScreen({super.key});
+  final CreateOwnerArguments args;
+  // Jika true = Mode Owner (Full Akses, Read Only Permissions)
+  // Jika false = Mode Staff (Custom Akses)
+  final bool isNewTenantSetup;
+
+  const CreateOwnerScreen({
+    super.key,
+    required this.args,
+    this.isNewTenantSetup = true,
+  });
 
   @override
   State<CreateOwnerScreen> createState() => _CreateOwnerScreenState();
@@ -24,301 +39,531 @@ class CreateOwnerScreen extends StatefulWidget {
 
 class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
   final _formKey = GlobalKey<FormState>();
+  final CoreService _dataService = CoreService();
 
-  // Kontroler
+  // --- CONTROLLERS ---
   final _namaController = TextEditingController();
   final _nomorHpController = TextEditingController();
   final _pinController = TextEditingController();
-  final _pinConfirmController = TextEditingController();
+  final _roleNameController = TextEditingController();
   final _namaPosisiController = TextEditingController();
-  final _deskripsiPosisiController = TextEditingController();
 
-  String _selectedRole = 'owner';
+  // --- STATE PERMISSION ---
+  List<Permission> _allPermissions = [];
+  final Set<String> _selectedPermissionIds = {};
+  bool _isLoadingData = true;
+  bool _isSubmitting = false;
 
-  late CreateOwnerArguments _args;
-  bool _isLoading = false;
-  final ApiService _dataService = ApiService();
+  // --- UI STATE ---
+  Map<String, List<Permission>> _groupedPermissions = {};
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _args = ModalRoute.of(context)!.settings.arguments as CreateOwnerArguments;
+  void initState() {
+    super.initState();
+    _loadInitialData();
+
+    // Setup Default Teks
+    if (widget.isNewTenantSetup) {
+      _roleNameController.text = "Owner";
+      _namaPosisiController.text = "Pemilik Toko";
+    }
   }
 
-  Future<void> _saveOwner() async {
-    if (!_formKey.currentState!.validate()) {
-      if (kDebugMode) {
-        print('[Debug] CreateOwnerScreen: Form tidak valid.');
+  Future<void> _loadInitialData() async {
+    try {
+      final permissions = await _dataService.getAllPermissions();
+
+      final Map<String, List<Permission>> grouped = {};
+      for (var p in permissions) {
+        if (!grouped.containsKey(p.grup)) {
+          grouped[p.grup] = [];
+        }
+        grouped[p.grup]!.add(p);
       }
+
+      setState(() {
+        _allPermissions = permissions;
+        _groupedPermissions = grouped;
+
+        // LOGIKA KHUSUS OWNER:
+        // Jika Owner, otomatis centang SEMUA permission sejak awal
+        if (widget.isNewTenantSetup) {
+          _selectedPermissionIds.addAll(permissions.map((e) => e.id));
+        }
+
+        _isLoadingData = false;
+      });
+    } catch (e) {
+      setState(() => _isLoadingData = false);
+      if (kDebugMode) print("Error loading permissions: $e");
+    }
+  }
+
+  Future<void> _submitData() async {
+    if (!_formKey.currentState!.validate()) {
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Mohon lengkapi data formulir.')),
+      );
       return;
     }
-    setState(() => _isLoading = true);
-    if (kDebugMode) {
-      print('[Debug] CreateOwnerScreen: Memulai _saveOwner()');
+
+    if (_selectedPermissionIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih setidaknya satu izin akses.'), backgroundColor: Colors.orange),
+      );
+      return;
     }
 
+    setState(() => _isSubmitting = true);
+    HapticFeedback.mediumImpact();
+
     try {
-      // 1. Buat Posisi
-      if (kDebugMode) {
-        print('[Debug] CreateOwnerScreen: Mencoba membuat Posisi: ${_namaPosisiController.text} untuk Tenant: ${_args.tenant.id}');
+      final String tenantId = widget.args.tenant.id;
+
+      // 1. Role Logic
+      final roleName = _roleNameController.text;
+      final roleDesc = widget.isNewTenantSetup
+          ? "Hak akses penuh (Super Admin)"
+          : "Dibuat manual pada ${DateTime.now().toString()}";
+
+      final String? roleId = await _dataService.getOrCreateRoleId(
+          tenantId,
+          roleName,
+          roleDesc
+      );
+
+      if (roleId == null) throw Exception("Gagal membuat Role");
+
+      // 2. Assign Permissions
+      // [PERBAIKAN] Jika Owner (Setup Awal), JANGAN panggil ini.
+      // Backend sudah otomatis assign semua permission.
+      // Kita hanya panggil jika mode Tambah Staff.
+      if (!widget.isNewTenantSetup) {
+        await _dataService.assignPermissionsToRole(
+            tenantId,
+            roleId,
+            _selectedPermissionIds.toList()
+        );
       }
+
+      // 3. Buat Posisi
       final newPosisi = Posisi(
         id: '',
         namaPosisi: _namaPosisiController.text,
-        deskripsi: _deskripsiPosisiController.text,
-        tenantID: _args.tenant.id,
+        deskripsi: "Posisi untuk $roleName",
+        tenantID: tenantId,
       );
       final createdPosisi = await _dataService.createPosisi(newPosisi);
 
-      if (createdPosisi == null) {
-        if (kDebugMode) {
-          print('[Debug] CreateOwnerScreen: Gagal! createPosisi() mengembalikan null.');
-        }
-        throw Exception('Gagal membuat Posisi.');
-      }
-      if (kDebugMode) {
-        print('[Debug] CreateOwnerScreen: Posisi dibuat. ID: ${createdPosisi.id}');
-      }
-
-
-      // 2. Buat Pengguna
-      if (kDebugMode) {
-        print('[Debug] CreateOwnerScreen: Mencoba membuat Pengguna: ${_namaController.text} untuk Posisi: ${createdPosisi.id}');
-      }
+      // 4. Buat Pengguna
       final newPengguna = Pengguna(
-        id: '', // ID akan di-generate oleh DB
+        id: '',
         nama: _namaController.text,
-        role: _selectedRole,
-        // status: 'aktif', // (Otomatis)
-        nomorHp: _nomorHpController.text.isNotEmpty
-            ? _nomorHpController.text
-            : null,
-        tenantID: _args.tenant.id,
-        posisiID: createdPosisi.id,
-        pin: _pinController.text, // PIN akan di-hash di backend
+        pin: _pinController.text,
+        roleID: roleId,
+        tenantID: tenantId,
+        posisiID: createdPosisi?.id,
+        nomorHp: _nomorHpController.text,
+        role: roleName,
       );
-      final createdPengguna = await _dataService.createPengguna(newPengguna);
 
-      if (createdPengguna == null) {
-        if (kDebugMode) {
-          print('[Debug] CreateOwnerScreen: Gagal! createPengguna() mengembalikan null.');
-        }
-        throw Exception('Gagal membuat Pengguna Owner.');
-      }
-      if (kDebugMode) {
-        print('[Debug] CreateOwnerScreen: Pengguna dibuat. ID: ${createdPengguna.id}');
-      }
+      final createdPengguna = await _dataService.createPengguna(
+          newPengguna,
+          isInitialSetup: widget.isNewTenantSetup // <-- Ini akan mengarah ke /register-owner
+      );
 
+      if (createdPengguna == null) throw Exception("Gagal membuat Pengguna");
 
-      // 3. Navigasi ke Dashboard
+      // SUKSES
       if (mounted) {
-        if (kDebugMode) {
-          print('[Debug] CreateOwnerScreen: Sukses. Navigasi ke /user_dashboard');
+        if (widget.isNewTenantSetup) {
+          Navigator.of(context).pushReplacementNamed(
+            '/user_dashboard',
+            arguments: UserDashboardArguments(
+              profile: widget.args.profile,
+              tenant: widget.args.tenant,
+              pengguna: createdPengguna,
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Staff "${createdPengguna.nama}" berhasil ditambahkan!'), backgroundColor: Colors.green),
+          );
+          Navigator.of(context).pop();
         }
-        Navigator.of(context).pushReplacementNamed(
-          '/user_dashboard',
-          arguments: UserDashboardArguments(
-            profile: _args.profile,
-            tenant: _args.tenant,
-            pengguna: createdPengguna,
-          ),
-        );
       }
+
     } catch (e) {
-      if (kDebugMode) {
-        print('[Debug] CreateOwnerScreen: Error: $e');
-      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Error: ${e.toString()}'),
-              backgroundColor: Colors.red),
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
         );
       }
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isSubmitting = false);
     }
-  }
-
-  @override
-  void dispose() {
-    _namaController.dispose();
-    _nomorHpController.dispose();
-    _pinController.dispose();
-    _pinConfirmController.dispose();
-    _namaPosisiController.dispose();
-    _deskripsiPosisiController.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Langkah 2 dari 2: Buat Akun'),
-        automaticallyImplyLeading: false,
+        title: Text(widget.isNewTenantSetup ? "Setup Owner" : "Tambah Staff"),
+        elevation: 0,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+      body: _isLoadingData
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+        padding: const EdgeInsets.all(20.0),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Buat Akun Pengguna',
-                style: Theme.of(context).textTheme.headlineSmall,
+              // Header
+              _buildHeader(theme),
+              const SizedBox(height: 24),
+
+              // 1. DATA PRIBADI
+              _buildSectionLabel("Data Pribadi"),
+              _buildTextField(
+                  controller: _namaController,
+                  label: "Nama Lengkap",
+                  icon: Icons.person_outline
               ),
-              const SizedBox(height: 8),
-              const Text(
-                  'Ini adalah akun pertama Anda. Anda dapat menambahkan akun lain nanti.'),
+              const SizedBox(height: 12),
+              _buildTextField(
+                  controller: _nomorHpController,
+                  label: "Nomor HP (Opsional)",
+                  icon: Icons.phone_iphone,
+                  isNumber: true
+              ),
+              const SizedBox(height: 12),
+              _buildPinField(theme),
 
               const SizedBox(height: 24),
-              const Text('Data Diri Pengguna', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const Divider(),
-              const SizedBox(height: 16),
 
-              TextFormField(
-                controller: _namaController,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Lengkap',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.person),
-                ),
-                validator: (v) => v!.isEmpty ? 'Nama tidak boleh kosong' : null,
-              ),
-              const SizedBox(height: 16),
-
-              // --- PEMILIHAN PERAN (UI BARU) ---
-              const Text('Pilih Peran Akun Ini', style: TextStyle(fontSize: 14)),
+              // 2. ROLE & POSISI (Perbaikan Overflow Disini)
+              _buildSectionLabel("Peran & Jabatan"),
               const SizedBox(height: 8),
-              SegmentedButton<String>(
-                style: SegmentedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                segments: const [
-                  ButtonSegment<String>(
-                    value: 'owner',
-                    label: Text('Owner'),
-                    icon: Icon(Icons.verified_user),
+              // [PERBAIKAN] Ganti Row dengan Column agar aman di layar kecil
+              Column(
+                children: [
+                  _buildTextField(
+                      controller: _roleNameController,
+                      label: "Nama Role (Hak Akses)",
+                      icon: Icons.security,
+                      hint: "Cth: Admin Gudang",
+                      // [PERBAIKAN] Owner tidak boleh ganti nama role biar aman
+                      readOnly: widget.isNewTenantSetup
                   ),
-                  ButtonSegment<String>(
-                    value: 'admin',
-                    label: Text('Admin'),
-                    icon: Icon(Icons.shield),
-                  ),
-                  ButtonSegment<String>(
-                    value: 'staff',
-                    label: Text('Staff'),
-                    icon: Icon(Icons.badge),
+                  const SizedBox(height: 12),
+                  _buildTextField(
+                      controller: _namaPosisiController,
+                      label: "Posisi / Jabatan",
+                      icon: Icons.badge_outlined,
+                      hint: "Cth: Kepala Shift"
                   ),
                 ],
-                selected: {_selectedRole},
-                onSelectionChanged: (Set<String> newSelection) {
-                  setState(() {
-                    _selectedRole = newSelection.first;
-                  });
-                },
-              ),
-              const SizedBox(height: 8),
-              // Pesan bantuan untuk peran
-              if (_selectedRole == 'owner')
-                const Text(
-                  'Owner memiliki akses penuh dan kontrol tertinggi atas toko.',
-                  style: TextStyle(color: Colors.grey),
-                ),
-              // --- AKHIR PEMILIHAN PERAN ---
-
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _nomorHpController,
-                decoration: const InputDecoration(
-                  labelText: 'Nomor HP (Opsional)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.phone),
-                ),
-                keyboardType: TextInputType.phone,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _pinController,
-                decoration: const InputDecoration(
-                  labelText: 'Buat 6-Digit PIN',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.password),
-                ),
-                keyboardType: TextInputType.number,
-                obscureText: true,
-                maxLength: 6,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (v) => v!.length != 6 ? 'PIN harus 6 digit' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _pinConfirmController,
-                decoration: const InputDecoration(
-                  labelText: 'Konfirmasi PIN',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.password),
-                ),
-                keyboardType: TextInputType.number,
-                obscureText: true,
-                maxLength: 6,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                validator: (v) {
-                  if (v != _pinController.text) {
-                    return 'PIN tidak cocok';
-                  }
-                  return null;
-                },
               ),
 
               const SizedBox(height: 24),
-              const Text('Posisi Jabatan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-              const Divider(),
-              const SizedBox(height: 16),
 
-              TextFormField(
-                controller: _namaPosisiController,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Posisi (Contoh: Pemilik, Kasir)',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.work_outline),
-                ),
-                validator: (v) => v!.isEmpty ? 'Nama Posisi tidak boleh kosong' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _deskripsiPosisiController,
-                decoration: const InputDecoration(
-                  labelText: 'Deskripsi Posisi',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.description_outlined),
-                ),
-                maxLines: 2,
-                validator: (v) => v!.isEmpty ? 'Deskripsi tidak boleh kosong' : null,
+              // 3. HAK AKSES (PERMISSION)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildSectionLabel("Hak Akses Aplikasi"),
+                  // Tombol Pilih Semua hanya muncul jika BUKAN Owner (Staff Mode)
+                  if (!widget.isNewTenantSetup)
+                    TextButton(
+                        onPressed: () {
+                          setState(() {
+                            if (_selectedPermissionIds.isNotEmpty) {
+                              _selectedPermissionIds.clear();
+                            } else {
+                              _selectedPermissionIds.addAll(_allPermissions.map((e) => e.id));
+                            }
+                          });
+                        },
+                        child: Text(_selectedPermissionIds.isEmpty ? "Pilih Semua" : "Hapus Semua")
+                    )
+                ],
               ),
 
-              const SizedBox(height: 32),
-              _isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : SizedBox(
+              // Pesan khusus untuk Owner
+              if (widget.isNewTenantSetup)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.amber),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.lock_outline, color: Colors.amber, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                          "Sebagai Owner, Anda otomatis mendapatkan akses penuh ke semua fitur.",
+                          style: TextStyle(fontSize: 12, color: Colors.black87),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              const SizedBox(height: 12),
+
+              // List Permission
+              _buildPermissionList(theme),
+
+              const SizedBox(height: 40),
+
+              // Submit
+              SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
+                  onPressed: _isSubmitting ? null : _submitData,
                   style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.all(16)),
-                  onPressed: _saveOwner,
-                  child: const Text('Selesai & Masuk'),
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: _isSubmitting
+                      ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: Colors.white))
+                      : Text(
+                    widget.isNewTenantSetup ? "SELESAI & MASUK" : "SIMPAN KARYAWAN",
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 16),
+                  ),
                 ),
               ),
+              const SizedBox(height: 40),
             ],
           ),
         ),
       ),
     );
+  }
+
+  // --- WIDGETS ---
+
+  Widget _buildHeader(ThemeData theme) {
+    bool isOwner = widget.isNewTenantSetup;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.primary.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: theme.colorScheme.primary.withOpacity(0.1)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
+            child: Icon(isOwner ? Icons.verified_user : Icons.person_add, color: theme.colorScheme.primary),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isOwner ? "Setup Akun Owner" : "Tambah Akun Staff",
+                  style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  isOwner
+                      ? "Akun utama dengan kendali penuh."
+                      : "Buat akun untuk karyawan Anda.",
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 11),
+                ),
+              ],
+            ),
+          )
+        ],
+      ),
+    ).animate().fadeIn().slideY(begin: -0.2);
+  }
+
+  Widget _buildSectionLabel(String label) {
+    return Text(
+      label.toUpperCase(),
+      style: GoogleFonts.poppins(
+          fontWeight: FontWeight.bold,
+          fontSize: 12,
+          color: Colors.grey[600],
+          letterSpacing: 1.0
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    String? hint,
+    bool isNumber = false,
+    bool readOnly = false, // Support Read Only
+  }) {
+    return TextFormField(
+      controller: controller,
+      readOnly: readOnly,
+      keyboardType: isNumber ? TextInputType.phone : TextInputType.text,
+      inputFormatters: isNumber ? [FilteringTextInputFormatter.digitsOnly] : [],
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        prefixIcon: Icon(icon, size: 20),
+        filled: true,
+        fillColor: readOnly ? Colors.grey[200] : null, // Visual feedback kalau read only
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      ),
+      validator: (v) => v!.isEmpty ? "$label tidak boleh kosong" : null,
+      onChanged: (v) => setState((){}),
+    );
+  }
+
+  Widget _buildPinField(ThemeData theme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text("PIN Akses (6 Digit)", style: theme.textTheme.bodyMedium),
+        const SizedBox(height: 8),
+        Pinput(
+          length: 6,
+          controller: _pinController,
+          obscureText: true,
+          defaultPinTheme: PinTheme(
+              width: 50, height: 50,
+              decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.grey[300]!)
+              ),
+              textStyle: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)
+          ),
+          validator: (v) => v!.length < 6 ? "PIN harus 6 digit" : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPermissionList(ThemeData theme) {
+    var sortedKeys = _groupedPermissions.keys.toList();
+    sortedKeys.sort((a, b) => a.compareTo(b));
+
+    return Column(
+      children: sortedKeys.map((grupName) {
+        final permissions = _groupedPermissions[grupName]!;
+        final selectedInGroup = permissions.where((p) => _selectedPermissionIds.contains(p.id)).length;
+        final isAllSelected = selectedInGroup == permissions.length;
+
+        Color groupColor;
+        IconData groupIcon;
+
+        switch(grupName.toLowerCase()) {
+          case 'dashboard': groupColor = Colors.blue; groupIcon = Icons.dashboard; break;
+          case 'inventori': groupColor = Colors.orange; groupIcon = Icons.inventory; break;
+          case 'penjualan': groupColor = Colors.green; groupIcon = Icons.point_of_sale; break;
+          case 'akuntansi': groupColor = Colors.purple; groupIcon = Icons.account_balance_wallet; break;
+          case 'setting': groupColor = Colors.grey; groupIcon = Icons.settings; break;
+          default: groupColor = theme.colorScheme.primary; groupIcon = Icons.category;
+        }
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                  color: selectedInGroup > 0 ? groupColor : Colors.grey[300]!,
+                  width: selectedInGroup > 0 ? 1.5 : 1
+              )
+          ),
+          child: ExpansionTile(
+            leading: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                  color: groupColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8)
+              ),
+              child: Icon(groupIcon, color: groupColor, size: 20),
+            ),
+            title: Text(
+              grupName.toUpperCase(),
+              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            subtitle: Text(
+              "$selectedInGroup / ${permissions.length} Akses",
+              style: TextStyle(color: selectedInGroup > 0 ? groupColor : Colors.grey, fontSize: 12),
+            ),
+            childrenPadding: const EdgeInsets.all(16),
+            children: [
+              // Tombol Pilih Semua per Grup (HANYA MODE STAFF)
+              if (!widget.isNewTenantSetup)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    icon: Icon(isAllSelected ? Icons.check_box_outlined : Icons.check_box_outline_blank, size: 16),
+                    label: Text(isAllSelected ? "Lepas Semua" : "Pilih Semua"),
+                    style: TextButton.styleFrom(foregroundColor: groupColor, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    onPressed: () {
+                      setState(() {
+                        if (isAllSelected) {
+                          for (var p in permissions) { _selectedPermissionIds.remove(p.id); }
+                        } else {
+                          for (var p in permissions) { _selectedPermissionIds.add(p.id); }
+                        }
+                      });
+                    },
+                  ),
+                ),
+              if (!widget.isNewTenantSetup) const Divider(height: 1),
+              const SizedBox(height: 12),
+
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: permissions.map((perm) {
+                  final isSelected = _selectedPermissionIds.contains(perm.id);
+                  return FilterChip(
+                    label: Text(perm.nama.replaceAll('-', ' ').toUpperCase()),
+                    labelStyle: TextStyle(
+                        color: isSelected ? Colors.white : Colors.grey[800],
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500
+                    ),
+                    selected: isSelected,
+                    checkmarkColor: Colors.white,
+                    selectedColor: groupColor,
+                    backgroundColor: Colors.grey[100],
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide.none),
+                    // [LOGIKA PENTING]:
+                    // Jika Owner, onPressed = null (agar tidak bisa diubah tapi tetap berwarna jika selected)
+                    // Atau logic kosong agar tidak ada efek ripple
+                    onSelected: widget.isNewTenantSetup
+                        ? (val) {} // Read-only: Menerima tap tapi tidak mengubah state
+                        : (bool selected) { // Staff: Ubah state
+                      setState(() {
+                        if (selected) {
+                          _selectedPermissionIds.add(perm.id);
+                        } else {
+                          _selectedPermissionIds.remove(perm.id);
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        );
+      }).toList(),
+    ).animate().fadeIn(delay: 300.ms);
   }
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/accounting_service.dart';
 import 'penjualan_form_screen.dart'; // Impor form baru
 
 class PenjualanListScreen extends StatefulWidget {
@@ -20,7 +20,7 @@ class PenjualanListScreen extends StatefulWidget {
 }
 
 class _PenjualanListScreenState extends State<PenjualanListScreen> {
-  final ApiService _apiService = ApiService();
+  final AccountingService _apiService = AccountingService();
   late Future<List<Penjualan>> _penjualanFuture;
 
   @override

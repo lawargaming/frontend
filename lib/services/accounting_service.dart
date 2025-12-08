@@ -1,0 +1,220 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:produk_coba_coba/services/base_api_service.dart';
+import 'package:produk_coba_coba/src/core/utils/logger.dart';
+import 'package:produk_coba_coba/src/core/errors/exceptions.dart';
+
+// Models
+import 'package:produk_coba_coba/src/akuntansi/models/akun_kas.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/pembelian.dart';
+
+class AccountingService extends BaseApiService {
+  // Gunakan Path relative, Base URL sudah di-set di BaseApiService
+  static const String _pathAkunKas = "/api/akunkas";
+  static const String _pathPenjualan = "/api/penjualan";
+  static const String _pathPembelian = "/api/pembelian";
+
+  // --- HELPER: PARSING ERROR DARI BACKEND ---
+  String _parseError(Object e, String defaultMessage) {
+    if (e is DioException) {
+      if (e.response?.data != null) {
+        final data = e.response?.data;
+        if (data is Map<String, dynamic> && data.containsKey('message')) {
+          return data['message'];
+        }
+        if (data is String) {
+          return data.length > 100 ? "$defaultMessage (Server Error)" : data;
+        }
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
+        return "Koneksi Timeout. Periksa internet atau server.";
+      }
+      return "$defaultMessage. (${e.response?.statusCode ?? '-'})";
+    }
+    return "$defaultMessage: $e";
+  }
+
+  // ===========================================================================
+  // MODULE: AKUN KAS
+  // ===========================================================================
+
+  Future<List<AkunKas>> getAkunKas(String tenantID) async {
+    try {
+      final response = await dio.get(_pathAkunKas, queryParameters: {'tenantID': tenantID});
+      final List rawList = unwrapData(response.data);
+      return rawList.map((item) => AkunKas.fromJson(item)).toList();
+    } catch (e) {
+      Log.e('AccountingService', 'getAkunKas Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal memuat Akun Kas'));
+    }
+  }
+
+  Future<AkunKas> createAkunKas(AkunKas kas) async {
+    try {
+      final response = await dio.post(_pathAkunKas, data: kas.toJson());
+      return AkunKas.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'createAkunKas Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal membuat Akun Kas'));
+    }
+  }
+
+  Future<AkunKas> updateAkunKas(AkunKas kas) async {
+    if (kas.akunKasID == null) throw ServerException("ID Akun Kas tidak valid");
+    try {
+      final response = await dio.put('$_pathAkunKas/${kas.akunKasID}', data: kas.toJson());
+      return AkunKas.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'updateAkunKas Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal memperbarui Akun Kas'));
+    }
+  }
+
+  Future<void> deleteAkunKas(String akunKasID) async {
+    try {
+      await dio.delete('$_pathAkunKas/$akunKasID');
+    } catch (e) {
+      Log.e('AccountingService', 'deleteAkunKas Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal menghapus Akun Kas'));
+    }
+  }
+
+  // ===========================================================================
+  // MODULE: PENJUALAN
+  // ===========================================================================
+
+  Future<List<Penjualan>> getPenjualan(String tenantID) async {
+    try {
+      final response = await dio.get(_pathPenjualan, queryParameters: {'tenantID': tenantID});
+      final List rawList = unwrapData(response.data);
+      return rawList.map((item) => Penjualan.fromJson(item)).toList();
+    } catch (e) {
+      // Jika 404 (Belum ada penjualan), return list kosong agar UI tidak error
+      if (e is DioException && e.response?.statusCode == 404) {
+        return [];
+      }
+      Log.e('AccountingService', 'getPenjualan Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal memuat Penjualan'));
+    }
+  }
+
+  Future<Penjualan> createPenjualan(Penjualan jual) async {
+    try {
+      final response = await dio.post(_pathPenjualan, data: jual.toJson());
+
+      // [PERBAIKAN LOGIC PARSING]
+      final body = response.data;
+      if (body is Map<String, dynamic> && body.containsKey('data')) {
+        return Penjualan.fromJson(body['data']);
+      }
+      return Penjualan.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'createPenjualan Error', error: e);
+      // Pesan error spesifik dari backend (misal: "Stok habis") akan diteruskan
+      throw ServerException(_parseError(e, 'Gagal membuat Penjualan'));
+    }
+  }
+
+  Future<Penjualan> updatePenjualan(Penjualan jual) async {
+    if (jual.id == null) throw ServerException("ID Penjualan tidak valid");
+    try {
+      final response = await dio.put('$_pathPenjualan/${jual.id}', data: jual.toJson());
+
+      final body = response.data;
+      if (body is Map<String, dynamic> && body.containsKey('data')) {
+        return Penjualan.fromJson(body['data']);
+      }
+      return Penjualan.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'updatePenjualan Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal memperbarui Penjualan'));
+    }
+  }
+
+  Future<void> deletePenjualan(String id) async {
+    try {
+      await dio.delete('$_pathPenjualan/$id');
+    } catch (e) {
+      Log.e('AccountingService', 'deletePenjualan Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal menghapus Penjualan'));
+    }
+  }
+
+  // ===========================================================================
+  // MODULE: PEMBELIAN
+  // ===========================================================================
+
+  Future<List<Pembelian>> getPembelian(String tenantID) async {
+    try {
+      final response = await dio.get(_pathPembelian, queryParameters: {'tenantID': tenantID});
+      final List rawList = unwrapData(response.data);
+      return rawList.map((item) => Pembelian.fromJson(item)).toList();
+    } catch (e) {
+      if (e is DioException && e.response?.statusCode == 404) {
+        return [];
+      }
+      Log.e('AccountingService', 'getPembelian Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal memuat Pembelian'));
+    }
+  }
+
+  Future<Pembelian> createPembelian(Pembelian beli) async {
+    try {
+      final response = await dio.post(_pathPembelian, data: beli.toJson());
+
+      final body = response.data;
+      if (body is Map<String, dynamic> && body.containsKey('data')) {
+        return Pembelian.fromJson(body['data']);
+      }
+      return Pembelian.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'createPembelian Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal membuat Pembelian'));
+    }
+  }
+
+  Future<Pembelian> updatePembelian(Pembelian beli) async {
+    if (beli.id == null) throw ServerException("ID Pembelian tidak valid");
+    try {
+      final response = await dio.put('$_pathPembelian/${beli.id}', data: beli.toJson());
+
+      final body = response.data;
+      if (body is Map<String, dynamic> && body.containsKey('data')) {
+        return Pembelian.fromJson(body['data']);
+      }
+      return Pembelian.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'updatePembelian Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal memperbarui Pembelian'));
+    }
+  }
+
+  Future<void> deletePembelian(String id) async {
+    try {
+      await dio.delete('$_pathPembelian/$id');
+    } catch (e) {
+      Log.e('AccountingService', 'deletePembelian Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal menghapus Pembelian'));
+    }
+  }
+
+  // Method ini dibutuhkan oleh timeline_tab.dart untuk menampilkan nama pelanggan
+  Future<dynamic> getPenjualanByIdSimple(String id) async {
+    try {
+      final response = await dio.get('$_pathPenjualan/$id');
+      final body = response.data;
+
+      // Jika response dibungkus data: { ... }
+      if (body is Map<String, dynamic> && body.containsKey('data')) {
+        return body['data'];
+      }
+      return body;
+    } catch (e) {
+      Log.e('AccountingService', 'getPenjualanByIdSimple Error', error: e);
+      return null;
+    }
+  }
+
+}

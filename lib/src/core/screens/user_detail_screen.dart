@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:produk_coba_coba/src/core/models/akun.dart'; // <-- PERBAIKAN: Impor Akun
 import 'package:produk_coba_coba/src/core/models/tenant.dart'; // Impor Tenant
-import 'package:produk_coba_coba/services/api_service.dart';
+import 'package:produk_coba_coba/services/auth_service.dart';
+import 'package:produk_coba_coba/services/core_service.dart';
 
 class UserDetailScreen extends StatefulWidget {
   const UserDetailScreen({super.key});
@@ -16,7 +17,8 @@ class UserDetailScreen extends StatefulWidget {
 class _UserDetailScreenState extends State<UserDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final ApiService _dataService = ApiService();
+  final AuthService _authService = AuthService();
+  final CoreService _coreService = CoreService();
   // PERBAIKAN: Ganti 'Profile' menjadi 'Akun'
   Akun? _profile;
   Tenant? _tenant; // <-- TAMBAHKAN STATE UNTUK TENANT
@@ -45,12 +47,12 @@ class _UserDetailScreenState extends State<UserDetailScreen>
     try {
       // 1. Load Profile
       // PERBAIKAN: Method ini sekarang ada di ApiService
-      final profile = await _dataService.getProfileById(userId);
+      final profile = await _authService.getProfileById(userId);
 
       Tenant? tenant;
       // 2. Jika profile ada & punya tenantID, load Tenant
       if (profile != null && profile.tenantID != null) {
-        tenant = await _dataService.getTenantById(profile.tenantID!);
+        tenant = await _coreService.getTenantById(profile.tenantID!);
       }
 
       if (mounted) {
@@ -129,7 +131,7 @@ class _UserDetailScreenState extends State<UserDetailScreen>
             onChanged: (value) async {
               setState(() => _profile!.maxPrimaryDevices = value.toInt());
               // PERBAIKAN: Method ini sekarang ada di ApiService
-              await _dataService.updateUserProfile(_profile!);
+              await _authService.updateUserProfile(_profile!);
             },
           ),
           const Divider(height: 32),
@@ -206,7 +208,7 @@ class _UserDetailScreenState extends State<UserDetailScreen>
     });
     // PERBAIKAN: Method ini sekarang ada di ApiService
     try {
-      await _dataService.updateUserProfile(_profile!);
+      await _authService.updateUserProfile(_profile!);
 
       // PERBAIKAN: Menggunakan _profile.id, bukan _profile.uniqueID
       _loadData(_profile!.id, showLoading: false); // Refresh silently
@@ -233,7 +235,7 @@ class _UserDetailScreenState extends State<UserDetailScreen>
     });
     // PERBAIKAN: Method ini sekarang ada di ApiService
     try {
-      await _dataService.updateUserProfile(_profile!);
+      await _authService.updateUserProfile(_profile!);
 
       // PERBAIKAN: Menggunakan _profile.id, bukan _profile.uniqueID
       _loadData(_profile!.id, showLoading: false); // Refresh silently
@@ -387,7 +389,7 @@ class _UserDetailScreenState extends State<UserDetailScreen>
     });
 
     // Panggil API
-    final bool success = await _dataService.updateTenant(_tenant!);
+    final bool success = await _coreService.updateTenant(_tenant!);
 
     if (!success) {
       // Jika gagal, kembalikan ke state semula

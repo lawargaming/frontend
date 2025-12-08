@@ -1,0 +1,1680 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:produk_coba_coba/services/accounting_service.dart';
+import 'package:produk_coba_coba/services/inventory_service.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/cart_item.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
+import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
+import 'package:produk_coba_coba/src/inventori/models/produk.dart';
+import 'package:badges/badges.dart' as badges;
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:google_fonts/google_fonts.dart'; // <-- PERBAIKAN 1: Tambahkan impor
+import 'package:flutter_animate/flutter_animate.dart'; // Wajib ada
+
+class PosScreen extends StatefulWidget {
+  final String tenantID;
+  final String penggunaID;
+
+  const PosScreen({
+    super.key,
+    required this.tenantID,
+    required this.penggunaID,
+  });
+
+  @override
+  State<PosScreen> createState() => _PosScreenState();
+}
+
+class _PosScreenState extends State<PosScreen> {
+  // --- Services ---
+  final InventoryService _inventoryService = InventoryService();
+  final AccountingService _accountingService = AccountingService();
+  final DateFormat _dateFormatter = DateFormat('EEEE, d MMMM yyyy', 'id_ID');
+  final NumberFormat _currencyFormatter = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+
+  // --- State Data ---
+  late Future<bool> _loadDataFuture;
+  List<Produk> _masterProdukList = [];
+  List<Produk> _filteredProdukList = [];
+  List<Kategori> _kategoriList = [];
+  List<CartItem> _cart = [];
+
+  // --- State UI & Filter ---
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final TextEditingController _searchController = TextEditingController(); // <-- BARU
+  String _searchQuery = ''; // <-- BARU
+  String? _selectedKategoriId;
+  bool _isProcessingCheckout = false;
+  double _totalCart = 0.0;
+  String _currentDate = '';
+
+// --- State Dialog Pembayaran ---
+  String _orderType = 'Dine In'; // Dine In atau Takeaway
+  int _paymentMethodIndex = 0; // 0: Tunai, 1: QRIS, 2: EDC
+  final TextEditingController _cashInputController = TextEditingController();
+  double _cashChange = 0.0;
+  bool _isPaymentProcessing = false; // Loading state saat bayar//  @override
+  void initState() {
+    super.initState();
+    if (kDebugMode) {
+      print('[Debug] PosScreen: initState() dipanggil.');
+      print('[Debug] PosScreen: Menerima tenantID: ${widget.tenantID}, penggunaID: ${widget.penggunaID}');
+    }
+    // Muat semua data Kategori dan Produk saat layar pertama kali dibuka
+    _loadDataFuture = _loadDependencies();
+    _currentDate = _dateFormatter.format(DateTime.now());
+    _searchController.addListener(_onSearchChanged);
+  }
+  @override
+  void dispose() {
+    // --- BARU: Hapus listener & controller ---
+    _searchController.removeListener(_onSearchChanged);
+    _searchController.dispose();
+    // --- AKHIR BARU ---
+    super.dispose();
+  }
+
+  Future<bool> _loadDependencies() async {
+    try {
+      if (kDebugMode) print('[Debug] PosScreen: Memulai _loadDependencies()...');
+      // Tampilkan loading di grid jika sedang refresh
+      if (mounted) setState(() {});
+
+      final kategoriFuture = _inventoryService.getKategori(widget.tenantID);
+      final produkFuture = _inventoryService.getProduk(widget.tenantID);
+
+      final results = await Future.wait([kategoriFuture, produkFuture]);
+
+      if (mounted) {
+        setState(() {
+          _kategoriList = results[0] as List<Kategori>;
+          _masterProdukList = results[1] as List<Produk>;
+          _filteredProdukList = _masterProdukList; // Awalnya tampilkan semua
+          if (kDebugMode) {
+            print('[Debug] PosScreen: Dependensi berhasil dimuat.');
+            print('[Debug] PosScreen: Total Kategori: ${_kategoriList.length}');
+            print('[Debug] PosScreen: Total Produk: ${_masterProdukList.length}');
+          }
+        });
+      }
+      return true;
+    } catch (e) {
+      if (kDebugMode) print('[Debug] PosScreen: Gagal memuat dependensi: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal memuat data: $e'), backgroundColor: Colors.red),
+        );
+      }
+      return false; // Gagal load
+    }
+  }
+
+  // --- LOGIKA KERANJANG (CART) ---
+
+  void _addToCart(Produk produk) {
+    HapticFeedback.lightImpact();
+
+    final int maxStok = produk.stok ?? 0;
+    if (maxStok <= 0) {
+      if (kDebugMode) print('[Debug] PosScreen: Gagal tambah. Stok ${produk.namaProduk} habis.');
+      HapticFeedback.vibrate();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Stok ${produk.namaProduk} sudah habis.'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    final existingItemIndex = _cart.indexWhere((item) => item.produk.id == produk.id);
+    int currentQtyInCart = 0;
+    if (existingItemIndex != -1) {
+      currentQtyInCart = _cart[existingItemIndex].quantity;
+    }
+
+    if (currentQtyInCart + 1 > maxStok) {
+      if (kDebugMode) print('[Debug] PosScreen: Gagal tambah. Stok ${produk.namaProduk} tidak mencukupi (maks: $maxStok).');
+      HapticFeedback.vibrate();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Stok ${produk.namaProduk} tidak mencukupi (tersisa $maxStok).'), backgroundColor: Colors.orange),
+      );
+      return;
+    }
+
+    setState(() {
+      if (existingItemIndex != -1) {
+        _cart[existingItemIndex].increment();
+        if (kDebugMode) print('[Debug] PosScreen: Tambah kuantitas ${produk.namaProduk}.');
+      } else {
+        _cart.add(CartItem(produk: produk, quantity: 1));
+        if (kDebugMode) print('[Debug] PosScreen: Tambah item baru ${produk.namaProduk}.');
+      }
+      _calculateTotal();
+    });
+
+    // Tampilkan snackbar konfirmasi di HP
+    final screenWidth = MediaQuery.of(context).size.width;
+    if (screenWidth <= 1200) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${produk.namaProduk} ditambahkan ke keranjang.'),
+          duration: const Duration(seconds: 1),
+          action: SnackBarAction(
+            label: 'Lihat',
+            onPressed: _openCartSheet,
+          ),
+        ),
+      );
+    }
+  }
+
+  void _updateCartItem(int index, bool increment, {StateSetter? setModalState}) {
+    HapticFeedback.lightImpact();
+    final item = _cart[index];
+
+    if (increment) {
+      final int maxStok = item.produk.stok ?? 0;
+      if (item.quantity + 1 > maxStok) {
+        if (kDebugMode) print('[Debug] PosScreen: Gagal tambah. Stok ${item.produk.namaProduk} tidak mencukupi (maks: $maxStok).');
+        HapticFeedback.vibrate();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Stok ${item.produk.namaProduk} tidak mencukupi (tersisa $maxStok).'), backgroundColor: Colors.orange),
+        );
+        return;
+      }
+    }
+
+    setState(() {
+      if (increment) {
+        item.increment();
+      } else {
+        if (item.decrement()) {
+          if (kDebugMode) print('[Debug] PosScreen: Hapus item ${item.produk.namaProduk} dari keranjang.');
+          _cart.removeAt(index);
+        }
+      }
+      _calculateTotal();
+    });
+
+    // Update UI di dalam modal (jika ada)
+    setModalState?.call(() {});
+  }
+
+  void _calculateTotal() {
+    double total = 0.0;
+    for (var item in _cart) {
+      total += item.subtotal;
+    }
+    if (kDebugMode) print('[Debug] PosScreen: Menghitung ulang total: $total');
+    setState(() {
+      _totalCart = total;
+    });
+  }
+
+  void _resetCart({StateSetter? setModalState}) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _cart.clear();
+      _totalCart = 0.0;
+    });
+    setModalState?.call((){});
+    if (kDebugMode) print('[Debug] PosScreen: Keranjang direset.');
+  }
+
+  // --- LOGIKA FILTER ---
+
+  void _filterProduk(String? kategoriId) {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _selectedKategoriId = kategoriId;
+      if (kategoriId == null) {
+        _filteredProdukList = _masterProdukList;
+        if (kDebugMode) print('[Debug] PosScreen: Filter direset (tampilkan semua).');
+      } else {
+        _filteredProdukList = _masterProdukList
+            .where((p) => p.kategoriID == kategoriId)
+            .toList();
+        if (kDebugMode) print('[Debug] PosScreen: Filter berdasarkan kategori ID: $kategoriId. Ditemukan ${_filteredProdukList.length} produk.');
+      }
+      _updateFilteredList(); // Panggil filter utama
+    });
+  }
+
+  void _onSearchChanged() {
+    final query = _searchController.text.toLowerCase();
+    // Cek jika query benar-benar berubah
+    if (query != _searchQuery) {
+      if (kDebugMode) print('[Debug] PosScreen: Search query changed: $query');
+      setState(() {
+        _searchQuery = query;
+        _updateFilteredList(); // Panggil filter utama
+      });
+    }
+  }
+
+  // --- FUNGSI UTAMA BARU UNTUK FILTER ---
+  // Satu fungsi yang menangani filter Kategori DAN Search
+  void _updateFilteredList() {
+    if (kDebugMode) {
+      print('[Debug] PosScreen: Memperbarui filter list. Kategori: $_selectedKategoriId, Search: $_searchQuery');
+    }
+
+    List<Produk> tempList = _masterProdukList;
+
+    // 1. Filter berdasarkan Kategori (jika ada)
+    if (_selectedKategoriId != null) {
+      tempList = tempList.where((p) => p.kategoriID == _selectedKategoriId).toList();
+    }
+
+    // 2. Filter berdasarkan Pencarian (jika ada)
+    if (_searchQuery.isNotEmpty) {
+      tempList = tempList
+          .where((p) =>
+          p.namaProduk.toLowerCase().contains(_searchQuery))
+          .toList();
+    }
+
+    // 3. Update UI
+    setState(() {
+      _filteredProdukList = tempList;
+      if (kDebugMode) print('[Debug] PosScreen: Filter selesai. Menampilkan ${_filteredProdukList.length} produk.');
+    });
+  }
+  // --- AKHIR FUNGSI UTAMA BARU ---
+
+  // --- LOGIKA CHECKOUT ---
+
+  // [REVISI TOTAL] Dialog Pembayaran Modern (Dummy Logic)
+  // [REVISI] Dialog Pembayaran dengan Auto-Fill Nominal
+  void _showPaymentDialog({StateSetter? setModalState, double? initialCashAmount}) {
+    if (_cart.isEmpty) return;
+
+    // 1. Hitung Total Akhir
+    final double pajak = _totalCart * 0.11;
+    final double totalFinal = _totalCart + pajak;
+
+    // 2. Reset & Setup State Awal
+    _paymentMethodIndex = 0;
+    _isPaymentProcessing = false;
+
+    // [LOGIKA BARU] Cek apakah ada nominal dari shortcut
+    if (initialCashAmount != null) {
+      // Isi text field otomatis
+      _cashInputController.text = initialCashAmount.toInt().toString();
+      // Hitung kembalian langsung
+      _cashChange = initialCashAmount - totalFinal;
+    } else {
+      // Jika tombol bayar biasa, kosongkan
+      _cashInputController.clear();
+      _cashChange = 0.0; // Atau bisa diset -totalFinal
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setStateDialog) {
+            return Dialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              backgroundColor: Colors.white,
+              insetPadding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // --- HEADER ---
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text("Pembayaran", style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold)),
+                            IconButton(
+                              icon: const Icon(Icons.close),
+                              onPressed: () => Navigator.pop(context),
+                            )
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1),
+
+                      // --- BODY ---
+                      Padding(
+                        padding: const EdgeInsets.all(24.0),
+                        child: Column(
+                          children: [
+                            // Toggle Dine In / Takeaway
+                            Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(12)),
+                              child: Row(
+                                children: [
+                                  _buildOrderTypeButton("Dine In", _orderType == 'Dine In', () => setStateDialog(() => _orderType = 'Dine In')),
+                                  _buildOrderTypeButton("Takeaway", _orderType == 'Takeaway', () => setStateDialog(() => _orderType = 'Takeaway')),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 32),
+
+                            // Total Tagihan
+                            Text("Total Tagihan", style: GoogleFonts.poppins(color: Colors.grey[600])),
+                            const SizedBox(height: 4),
+                            Text(
+                              _currencyFormatter.format(totalFinal),
+                              style: GoogleFonts.poppins(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.black),
+                            ),
+                            const SizedBox(height: 32),
+
+                            // Tab Pembayaran
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                _buildPaymentTab(0, "TUNAI", setStateDialog),
+                                _buildPaymentTab(1, "QRIS", setStateDialog),
+                                _buildPaymentTab(2, "KARTU", setStateDialog),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 300),
+                                curve: Curves.easeInOut,
+                                margin: EdgeInsets.only(left: (_paymentMethodIndex * (MediaQuery.of(context).size.width < 500 ? 100.0 : 130.0)) + 20),
+                                width: 80, height: 3, color: Colors.black,
+                              ),
+                            ),
+                            const Divider(height: 1),
+                            const SizedBox(height: 24),
+
+                            // Konten Dinamis
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 300),
+                              child: _buildPaymentContent(totalFinal, setStateDialog, ctx),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+// Tombol Toggle Dine In / Takeaway
+  Widget _buildOrderTypeButton(String label, bool isActive, VoidCallback onTap) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: isActive ? const Color(0xFF333333) : Colors.transparent, // Warna gelap aktif
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: isActive ? [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 4)] : [],
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.w600,
+              color: isActive ? Colors.white : Colors.black87,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Tab Menu (Tunai, QRIS, Kartu)
+  Widget _buildPaymentTab(int index, String label, StateSetter setStateDialog) {
+    final bool isActive = _paymentMethodIndex == index;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setStateDialog(() => _paymentMethodIndex = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: GoogleFonts.poppins(
+              fontWeight: FontWeight.bold,
+              color: isActive ? Colors.black : Colors.grey[400],
+              fontSize: 12, // Kecil tapi tebal
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Konten Dinamis (Tunai vs QRIS vs EDC)
+  Widget _buildPaymentContent(double totalFinal, StateSetter setStateDialog, BuildContext dialogContext) {
+    // --- KONTEN TUNAI ---
+    if (_paymentMethodIndex == 0) {
+      return Column(
+        key: const ValueKey(0),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Align(alignment: Alignment.centerLeft, child: Text("Uang Diterima (Rp)")),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _cashInputController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly], // Perlu formatter uang jika ada
+            decoration: InputDecoration(
+              filled: true, fillColor: Colors.grey[100],
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            ),
+            onChanged: (val) {
+              double received = double.tryParse(val) ?? 0;
+              setStateDialog(() {
+                _cashChange = received - totalFinal;
+              });
+            },
+          ),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(12)),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text("Kembalian:", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                Text(
+                  _cashChange >= 0 ? _currencyFormatter.format(_cashChange) : "-",
+                  style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: _isPaymentProcessing ? null : () => _executePaymentDummy(dialogContext, "Tunai"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: _isPaymentProcessing
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text("Selesaikan Pembayaran (TUNAI)"),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // --- KONTEN QRIS ---
+    if (_paymentMethodIndex == 1) {
+      return Column(
+        key: const ValueKey(1),
+        children: [
+          Container(
+            width: 200, height: 200,
+            decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(16)),
+            child: _isPaymentProcessing
+                ? const Center(child: CircularProgressIndicator())
+                : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.qr_code_scanner, size: 64, color: Colors.grey),
+                const SizedBox(height: 8),
+                Text("Scan QRIS", style: GoogleFonts.poppins(color: Colors.grey[600], fontWeight: FontWeight.bold))
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            _isPaymentProcessing ? "Menunggu konfirmasi..." : "Silahkan Scan QRIS",
+            style: GoogleFonts.poppins(color: Colors.grey[600]),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: _isPaymentProcessing ? null : () => _simulateAsyncPayment(setStateDialog, dialogContext, "QRIS"),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: const Text("Buat QRIS (XENDIT)"),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // --- KONTEN KARTU (EDC) ---
+    return Column(
+      key: const ValueKey(2),
+      children: [
+        Icon(Icons.credit_card, size: 80, color: Colors.grey[400]),
+        const SizedBox(height: 16),
+        Text(
+          "Silakan proses di mesin EDC",
+          style: GoogleFonts.poppins(color: Colors.grey[600]),
+        ),
+        const SizedBox(height: 24),
+        SizedBox(
+          width: double.infinity,
+          height: 50,
+          child: ElevatedButton(
+            onPressed: _isPaymentProcessing ? null : () => _simulateAsyncPayment(setStateDialog, dialogContext, "EDC"),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.black,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: _isPaymentProcessing
+                ? const CircularProgressIndicator(color: Colors.white)
+                : const Text("Tandai Lunas (EDC)"),
+          ),
+        ),
+      ],
+    );
+  }
+  // Helper kecil untuk baris rincian di dialog
+
+
+  Future<void> _processCheckout({StateSetter? setModalState}) async {
+    if (kDebugMode) print('[Debug] PosScreen: Memulai _processCheckout...');
+    setState(() => _isProcessingCheckout = true);
+    setModalState?.call(() {});
+
+    try {
+      // --- HITUNG TOTAL FINAL ---
+      final double pajak = _totalCart * 0.11;
+      final double totalFinal = _totalCart + pajak;
+
+      // 1. Siapkan data Penjualan
+      // [REVISI] 1. Siapkan data ItemPenjualan sesuai model baru
+      if (kDebugMode) print('[Debug] PosScreen: Langkah 1/3: Menyiapkan data Penjualan...');
+
+      final List<ItemPenjualan> itemPenjualanList = _cart.map((cartItem) {
+        final double hargaJual = cartItem.produk.hargaJual ?? 0.0;
+        final double subTotal = cartItem.subtotal;
+
+        return ItemPenjualan(
+            produkID: cartItem.produk.id!,
+            namaProduk: cartItem.produk.namaProduk,
+            jumlah: cartItem.quantity,
+            hargaJual: hargaJual,
+            subTotal: subTotal,
+            // [BARU] Field tambahan sesuai model revisi
+            hargaKotor: subTotal, // Asumsi belum ada diskon per item di POS
+            jumlahDiskon: 0,
+            diskonID: null,
+            sesiBookingID: null
+        );
+      }).toList();
+
+      // [REVISI] 2. Siapkan Objek Penjualan
+      final newPenjualan = Penjualan(
+          tanggalPenjualan: DateTime.now().toIso8601String(),
+          nomorFaktur: 'POS-${DateTime.now().millisecondsSinceEpoch}',
+
+          // [BARU] Field wajib 'jenisPenjualan'
+          jenisPenjualan: _orderType == 'Dine In' ? 'dine-in' : 'takeaway', // Mapping dari state UI
+
+          totalBiaya: totalFinal,
+          namaPelanggan: 'Pelanggan POS', // Bisa diupdate nanti dengan fitur pilih pelanggan
+          itemPenjualan: itemPenjualanList,
+          tenantID: widget.tenantID,
+          penggunaID: widget.penggunaID,
+          statusPembayaran: 'PAID', // POS selalu lunas
+          sisaTagihan: 0,
+          sesiBookingID: null
+      );
+
+      if (kDebugMode) print('[Debug] PosScreen: Data Penjualan siap kirim: ${jsonEncode(newPenjualan.toJson())}');
+
+      // 2. Simpan Penjualan ke backend
+      if (kDebugMode) print('[Debug] PosScreen: Langkah 2/3: Mengirim data Penjualan ke API...');
+      await _accountingService.createPenjualan(newPenjualan);
+      if (kDebugMode) print('[Debug] PosScreen: LANGKAH 2 SUKSES. Penjualan berhasil disimpan.');
+
+
+      // 3. Update Stok Produk (LOGIKA DELETE-JIKA-HABIS)
+      if (kDebugMode) print('[Debug] PosScreen: Langkah 3/3: Memulai update/delete stok produk...');
+      List<Future<void>> updateOrDeleteFutures = [];
+
+      for (var cartItem in _cart) {
+        final produkAsli = _masterProdukList.firstWhere((p) => p.id == cartItem.produk.id);
+        final stokBaru = (produkAsli.stok ?? 0) - cartItem.quantity;
+
+        // --- LOGIKA BARU: DELETE ATAU UPDATE ---
+        if (stokBaru <= 0) {
+          // STOK HABIS -> HAPUS PRODUK
+          if (kDebugMode) {
+            print('[Debug] PosScreen: Stok ${produkAsli.namaProduk} habis (<= 0). Menjalankan DELETE...');
+            print('[Debug] PosScreen: Mengirim DELETE /api/produk/${produkAsli.id}');
+          }
+          updateOrDeleteFutures.add(_inventoryService.deleteProduk(produkAsli.id!));
+
+        } else {
+          // STOK MASIH ADA -> UPDATE PRODUK
+          if (kDebugMode) print('[Debug] PosScreen: Stok ${produkAsli.namaProduk} masih ada ($stokBaru). Menjalankan UPDATE...');
+
+          final Map<String, dynamic> produkUpdateJson = produkAsli.toJson();
+          produkUpdateJson['stok'] = stokBaru;
+          if (produkUpdateJson['tenantID'] == null) {
+            produkUpdateJson['tenantID'] = widget.tenantID;
+          }
+          final Produk produkUpdate = Produk.fromJson(produkUpdateJson);
+
+          if (kDebugMode) print('[Debug] PosScreen: Body PUT: ${jsonEncode(produkUpdate.toJson())}');
+          updateOrDeleteFutures.add(_inventoryService.updateProduk(produkUpdate));
+        }
+        // --- AKHIR LOGIKA BARU ---
+      }
+
+      await Future.wait(updateOrDeleteFutures);
+      if (kDebugMode) print('[Debug] PosScreen: LANGKAH 3 SUKSES. Update/delete stok selesai.');
+
+      // 4. Selesai & Bersihkan UI
+      if (mounted) {
+
+
+        setState(() {
+          _cart.clear();
+          _calculateTotal();
+        });
+
+        if (kDebugMode) print('[Debug] PosScreen: Memuat ulang semua dependensi...');
+        _loadDataFuture = _loadDependencies(); // Muat ulang data
+      }
+
+    } catch (e) {
+      if (kDebugMode) print('[Debug] PosScreen: GAGAL checkout: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Gagal menyimpan transaksi: $e'), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (kDebugMode) print('[Debug] PosScreen: Proses checkout selesai (finally block).');
+      setState(() => _isProcessingCheckout = false);
+      setModalState?.call(() {});
+    }
+  }
+  // --- FUNGSI UNTUK MEMBUKA KERANJANG DI HP ---
+  void _openCartSheet() {
+    if (kDebugMode) print('[Debug] PosScreen: Membuka keranjang di bottom sheet.');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent, // Untuk membuat radius border
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.6,
+          minChildSize: 0.3,
+          maxChildSize: 0.9,
+          expand: false,
+          builder: (BuildContext context, ScrollController scrollController) {
+            return Container(
+              decoration: BoxDecoration(
+                  color: const Color(0xFF212529), // Samakan dengan warna Cart Background
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(24)), // Radius lebih besar
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.4), blurRadius: 20, offset: const Offset(0, -5))
+                  ]
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    height: 50,
+                    alignment: Alignment.center,
+                    child: Container(
+                      width: 40,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: StatefulBuilder(
+                      builder: (BuildContext context, StateSetter setModalState) {
+                        return _buildCartWidget(setModalState: setModalState);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // --- BAGIAN UI (WIDGET BUILD) ---
+
+  @override
+  Widget build(BuildContext context) {
+    if (kDebugMode) print('[Debug] PosScreen: Build dipanggil.');
+    return Scaffold(
+      key: _scaffoldKey,
+      appBar: AppBar(
+        leading: IconButton(
+          icon: Image.asset(
+            'assets/Frame 1.png', // <-- Pastikan path ini benar di pubspec.yaml
+            width: 24,
+            height: 24,
+            color: Theme.of(context).colorScheme.onSurface, // Gunakan warna tema
+          ),
+          tooltip: 'Menu Utama',
+          onPressed: () {
+            Navigator.of(context).pop();
+            if (kDebugMode) print('[Debug] PosScreen: Tombol Menu Utama ditekan.');
+          },
+        ),
+        title: Text(_currentDate, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
+        centerTitle: false,
+        elevation: 1.0,
+        actions: [
+          badges.Badge(
+            position: badges.BadgePosition.topEnd(top: 10, end: 10),
+            badgeContent: null,
+            showBadge: true,
+            child: IconButton(
+              icon: const Icon(Icons.notifications_none, size: 28),
+              onPressed: () {
+                if (kDebugMode) print('[Debug] PosScreen: Tombol Notifikasi ditekan.');
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+
+      body: FutureBuilder<bool>(
+        future: _loadDataFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            if (kDebugMode) print('[Debug] PosScreen: FutureBuilder - Loading...');
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError || snapshot.data == false) {
+            if (kDebugMode) print('[Debug] PosScreen: FutureBuilder - Error atau gagal memuat data.');
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Text('Gagal memuat data.'),
+                  ElevatedButton(
+                    onPressed: () => setState(() {
+                      if (kDebugMode) print('[Debug] PosScreen: Tombol Coba Lagi ditekan.');
+                      _loadDataFuture = _loadDependencies();
+                    }),
+                    child: const Text('Coba Lagi'),
+                  )
+                ],
+              ),
+            );
+          }
+
+          if (kDebugMode) print('[Debug] PosScreen: FutureBuilder - Data berhasil dimuat, menampilkan layout.');
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth > 1200) {
+                if (kDebugMode) print('[Debug] PosScreen: Menggunakan _buildWideLayout (lebar > 1200px).');
+                return _buildWideLayout();
+              } else {
+                if (kDebugMode) print('[Debug] PosScreen: Menggunakan _buildNarrowLayout (lebar <= 1200px).');
+                return _buildNarrowLayout();
+              }
+            },
+          );
+        },
+      ),
+      floatingActionButton: LayoutBuilder(
+        builder: (context, constraints) {
+          // Hanya tampilkan FAB di layout sempit (HP)
+          if (constraints.maxWidth <= 1200) {
+            if (kDebugMode) print('[Debug] PosScreen: Menampilkan FloatingActionButton.');
+            return FloatingActionButton.extended(
+              onPressed: _openCartSheet,
+              icon: badges.Badge(
+                badgeContent: Text(_cart.length.toString(), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                showBadge: _cart.isNotEmpty,
+                badgeStyle: badges.BadgeStyle(
+                  badgeColor: Theme.of(context).colorScheme.error, // Warna merah untuk notif
+                  padding: const EdgeInsets.all(6),
+                ),
+                child: const Icon(Icons.shopping_cart_outlined, color: Colors.white),
+              ),
+              label: Text(
+                _totalCart > 0
+                    ? _currencyFormatter.format(_totalCart)
+                    : 'Keranjang',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Colors.white,
+            );
+          }
+          if (kDebugMode) print('[Debug] PosScreen: Menyembunyikan FloatingActionButton (layout lebar).');
+          return const SizedBox.shrink();
+        },
+      ),
+    );
+  }
+
+  // Layout untuk HP (Narrow)
+  Widget _buildNarrowLayout() {
+    if (kDebugMode) print('[Debug] PosScreen: Membangun Narrow Layout.');
+    return Column(
+      children: [
+        _buildHeaderToggles(),
+        _buildCategoryFilter(),
+        Expanded(child: _buildProductGrid()),
+      ],
+    );
+  }
+
+  // Layout untuk Tablet/Web (Wide)
+  Widget _buildWideLayout() {
+    if (kDebugMode) print('[Debug] PosScreen: Membangun Wide Layout.');
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 6, // 60%
+          child: Column(
+            children: [
+              _buildHeaderToggles(),
+              _buildCategoryFilter(),
+              Expanded(child: _buildProductGrid()),
+            ],
+          ),
+        ),
+        // Garis pemisah
+        VerticalDivider(width: 1, thickness: 1, color: Colors.grey[300]),
+        Expanded(
+          flex: 4, // 40%
+          child: _buildCartWidget(setModalState: null),
+        ),
+      ],
+    );
+  }
+
+  // Widget "Menu FnB", "Booking Venue", dan "Search Bar"
+  Widget _buildHeaderToggles() {
+    if (kDebugMode) print('[Debug] PosScreen: Membangun Header Toggles.');
+    final theme = Theme.of(context);
+    final bool isNarrow = MediaQuery.of(context).size.width <= 700;
+
+    // Definisikan search bar sebagai widget terpisah
+    Widget searchBarWidget = TextField(
+      controller: _searchController,
+      decoration: InputDecoration(
+        hintText: 'Cari nama produk...',
+        prefixIcon: Icon(Icons.search, color: Colors.grey[600]),
+        filled: true,
+        fillColor: theme.colorScheme.background,
+        contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 16),
+        border: OutlineInputBorder( // Pastikan border konsisten
+          borderRadius: BorderRadius.circular(10.0),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10.0),
+          borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+        ),
+      ),
+      onSubmitted: (query) => _onSearchChanged(),
+    );
+
+    // Definisikan tombol-tombol
+    Widget buttonRow = Row(
+      mainAxisSize: MainAxisSize.min, // Hanya ambil ruang yang diperlukan tombol
+      children: [
+        ElevatedButton.icon(
+          icon: const Icon(Icons.fastfood_outlined, size: 18),
+          label: const Text('Menu FnB'),
+          onPressed: () {
+            if (kDebugMode) print('[Debug] PosScreen: Tombol "Menu FnB" ditekan.');
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: theme.colorScheme.primary,
+            foregroundColor: theme.colorScheme.onPrimary,
+            textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          ),
+        ),
+        const SizedBox(width: 12),
+        ElevatedButton.icon(
+          icon: Image.asset('assets/Frame 1.png', width: 20, height: 20, color: theme.colorScheme.secondary),
+          label: const Text('Booking Venue'),
+          onPressed: () {
+            HapticFeedback.mediumImpact();
+            if (kDebugMode) print('[Debug] PosScreen: Tombol "Booking Venue" ditekan.');
+            showDialog(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Fitur Dalam Perbaikan'),
+                content: const Text('Fitur "Booking Venue" sedang dalam tahap pengembangan.'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))
+                ],
+              ),
+            );
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: theme.colorScheme.secondary.withOpacity(0.1),
+            foregroundColor: theme.colorScheme.secondary,
+            elevation: 0,
+            textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16.0),
+      decoration: BoxDecoration(
+          color: theme.cardColor,
+          border: Border(bottom: BorderSide(color: Colors.grey[200]!))),
+      child: isNarrow
+      // --- LAYOUT HP (VERTICAL) ---
+          ? Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          buttonRow,
+          const SizedBox(height: 12),
+          searchBarWidget, // Langsung sebagai widget
+        ],
+      )
+      // --- LAYOUT TABLET/WEB (HORIZONTAL) ---
+          : Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          buttonRow, // Tombol
+          const SizedBox(width: 16),
+          Expanded(child: searchBarWidget), // Search bar mengisi sisa ruang
+        ],
+      ),
+    );
+  }
+
+  // Widget Filter Kategori
+  Widget _buildCategoryFilter() {
+    if (kDebugMode) print('[Debug] PosScreen: Membangun Category Filter.');
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
+      child: Row(
+        children: [
+          Text("Kategori:", style: theme.textTheme.titleMedium),
+          const SizedBox(width: 16),
+
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                    child: ChoiceChip(
+                      label: const Text('Semua'),
+                      selected: _selectedKategoriId == null,
+                      onSelected: (selected) {
+                        if (kDebugMode) print('[Debug] PosScreen: Filter "Semua" dipilih.');
+                        _filterProduk(null);
+                      },
+                      selectedColor: theme.chipTheme.selectedColor,
+                      labelStyle: _selectedKategoriId == null
+                          ? theme.chipTheme.secondaryLabelStyle // Warna teks putih
+                          : theme.chipTheme.labelStyle, // Warna teks default
+                    ),
+                  ),
+                  ..._kategoriList.map((kategori) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                      child: ChoiceChip(
+                        label: Text(kategori.namaKategori),
+                        selected: _selectedKategoriId == kategori.id,
+                        onSelected: (selected) {
+                          if (kDebugMode) print('[Debug] PosScreen: Filter kategori "${kategori.namaKategori}" dipilih.');
+                          _filterProduk(kategori.id);
+                        },
+                        selectedColor: theme.chipTheme.selectedColor,
+                        labelStyle: _selectedKategoriId == kategori.id
+                            ? theme.chipTheme.secondaryLabelStyle
+                            : theme.chipTheme.labelStyle,
+                      ),
+                    );
+                  }).toList(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Widget Grid Produk
+  Widget _buildProductGrid() {
+    if (_filteredProdukList.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.search_off_rounded, size: 64, color: Colors.grey[300]),
+            const SizedBox(height: 16),
+            Text('Tidak ada produk ditemukan.', style: GoogleFonts.poppins(color: Colors.grey)),
+          ],
+        ).animate().fadeIn(),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double width = constraints.maxWidth;
+
+        // Hitung jumlah kolom responsif
+        int crossAxisCount = 2;
+        if (width > 600) crossAxisCount = 3;
+        if (width > 900) crossAxisCount = 4;
+        if (width > 1400) crossAxisCount = 5;
+
+        double childAspectRatio = 0.72;
+        if (width > 600 && width < 900) childAspectRatio = 0.8;
+
+        return GridView.builder(
+          key: const PageStorageKey('pos_grid'),
+          padding: const EdgeInsets.all(16.0),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: 16.0,
+            mainAxisSpacing: 16.0,
+            childAspectRatio: childAspectRatio,
+          ),
+          itemCount: _filteredProdukList.length,
+          itemBuilder: (context, index) {
+            final produk = _filteredProdukList[index];
+            // PERUBAHAN PENTING: Kirim index ke fungsi card
+            return _buildProductCard(produk, index);
+          },
+        );
+      },
+    );
+  }
+
+  // Widget Kartu Produk (Sesuai Mockup Image 1)
+  Widget _buildProductCard(Produk produk, int index) {
+    final theme = Theme.of(context);
+    final bool hasStok = (produk.stok ?? 0) > 0;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        // Shadow modern yang lebih lembut (Elevation effect)
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4))],
+        // Border merah tipis jika stok habis
+        border: Border.all(color: hasStok ? Colors.transparent : Colors.red.withOpacity(0.3)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: hasStok ? () => _addToCart(produk) : null,
+          splashColor: theme.colorScheme.primary.withOpacity(0.1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // --- GAMBAR PRODUK DENGAN HERO ANIMATION ---
+              Expanded(
+                child: Stack(
+                  children: [
+                    Hero(
+                      tag: 'produk_${produk.id}', // Tag unik untuk animasi terbang
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                          image: (produk.gambar != null && produk.gambar!.isNotEmpty)
+                              ? DecorationImage(image: NetworkImage(produk.gambar!), fit: BoxFit.cover)
+                              : null,
+                        ),
+                        child: (produk.gambar == null)
+                            ? Center(child: Icon(Icons.fastfood_rounded, color: Colors.grey[300], size: 40))
+                            : null,
+                      ),
+                    ),
+                    // Badge "HABIS" jika stok 0
+                    if (!hasStok)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.6),
+                          borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'HABIS',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 1.0),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // --- INFO PRODUK ---
+              Padding(
+                padding: const EdgeInsets.all(12.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      produk.namaProduk,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 14, color: Colors.black87),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          _currencyFormatter.format(produk.hargaJual ?? 0),
+                          style: GoogleFonts.poppins(color: Colors.blue[800], fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        // Indikator Stok Kecil
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: hasStok ? Colors.green[50] : Colors.red[50],
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            "${produk.stok ?? 0}", // Tampilkan sisa stok
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: hasStok ? Colors.green : Colors.red),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    )
+    // --- ANIMASI MASUK ---
+        .animate().fadeIn(duration: 400.ms, delay: (index * 50).ms).slideY(begin: 0.1, curve: Curves.easeOutQuad);
+  }
+
+  Widget _buildCartWidget({StateSetter? setModalState}) {
+    // Deteksi jika ini mode Bottom Sheet (Mobile)
+    final bool isBottomSheet = setModalState != null;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF212529), // Dark Background
+        // Jika Bottom Sheet, beri radius di atas. Jika Panel Samping, kotak saja.
+        borderRadius: isBottomSheet
+            ? const BorderRadius.vertical(top: Radius.circular(24))
+            : null,
+      ),
+      child: Column(
+        children: [
+          // Handle Bar (Hanya untuk Bottom Sheet HP)
+          if (isBottomSheet)
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(top: 12, bottom: 4),
+                width: 40, height: 5,
+                decoration: BoxDecoration(color: Colors.grey[600], borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+
+          // 1. Header Cart
+          _buildCartHeader(),
+
+          Divider(height: 1, thickness: 1, color: Colors.grey[700]),
+
+          // 2. List Items
+          Expanded(
+            child: _cart.isEmpty
+                ? Center(child: Text('Keranjang kosong.', style: TextStyle(color: Colors.grey[500])))
+                : ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              itemCount: _cart.length,
+              itemBuilder: (context, index) => _buildCartItemTile(
+                  _cart[index], index, setModalState: setModalState
+              ),
+            ),
+          ),
+
+          // 3. Panel Checkout (Total & Tombol)
+          _buildCheckoutPanel(setModalState: setModalState),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCartHeader() {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Expanded(
+            child: Text(
+              'Order (${_cart.length})',
+              style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.person_add_alt_1, size: 18),
+              label: const FittedBox(child: Text('Pelanggan', maxLines: 1)),
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fitur Pelanggan segera hadir.')));
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.colorScheme.secondary,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                minimumSize: const Size(0, 36),
+              ),
+            ),
+          )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCheckoutPanel({StateSetter? setModalState}) {
+    final theme = Theme.of(context);
+    final double pajak = _totalCart * 0.11;
+    final double totalFinal = _totalCart + pajak;
+
+    return Container(
+      padding: const EdgeInsets.all(16.0),
+      decoration: const BoxDecoration(
+        color: Color(0xFF343A40), // Footer lebih gelap
+        boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, -4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Rincian Harga
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Subtotal:', style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70)),
+              Text(_currencyFormatter.format(_totalCart), style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Pajak (11%):', style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70)),
+              Text(_currencyFormatter.format(pajak), style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+            ],
+          ),
+          Divider(height: 24, color: Colors.grey[600]),
+
+          // Total Besar
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Total:', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: Colors.white)),
+              Text(_currencyFormatter.format(totalFinal), style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          // [SMART PAYMENT BUTTONS] - Opsi Cepat Bayar
+          _buildSmartPaymentButtons(),
+
+          const SizedBox(height: 16),
+
+          // Tombol Aksi
+          Row(
+            children: [
+              // Reset
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _cart.isEmpty ? null : () => _resetCart(setModalState: setModalState),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
+                    side: BorderSide(color: theme.colorScheme.error),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text('Reset'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Bayar
+              Expanded(
+                flex: 2, // Tombol bayar lebih lebar
+                child: ElevatedButton(
+                  onPressed: (_isProcessingCheckout || _cart.isEmpty) ? null : () => _showPaymentDialog(setModalState: setModalState),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF007BFF),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    textStyle: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                  child: _isProcessingCheckout
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      : const Text('Bayar'),
+                ),
+              ),
+            ],
+          )
+        ],
+      ),
+    );
+  }
+
+  // Widget 1 Item di Keranjang (Disesuaikan dengan Mockup Image 1)
+  // --- REVISI ITEM KERANJANG (ANIMASI MODERN) ---
+  Widget _buildCartItemTile(CartItem item, int index, {StateSetter? setModalState}) {
+    final theme = Theme.of(context);
+
+    return Dismissible( // Fitur geser untuk hapus (UX Modern)
+      key: Key(item.produk.id!),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        color: Colors.red,
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      onDismissed: (direction) {
+        _updateCartItem(index, false); // Logika hapus
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12.0),
+        child: Row(
+          children: [
+            // Gambar Kecil (Opsional, jika ada gambar produk)
+            Hero(
+              tag: 'produk_${item.produk.id}', // Tag harus sama dengan di grid
+              child: Container(
+                width: 40, height: 40,
+                margin: const EdgeInsets.only(right: 12),
+                decoration: BoxDecoration(
+                    color: Colors.grey[800],
+                    borderRadius: BorderRadius.circular(8),
+                    image: item.produk.gambar != null
+                        ? DecorationImage(image: NetworkImage(item.produk.gambar!), fit: BoxFit.cover)
+                        : null
+                ),
+                child: item.produk.gambar == null
+                    ? const Icon(Icons.fastfood, color: Colors.white24, size: 20)
+                    : null,
+              ),
+            ),
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.produk.namaProduk,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: Colors.white),
+                  ),
+                  // Harga per unit
+                  Text(
+                      "${_currencyFormatter.format(item.produk.hargaJual)} x ${item.quantity}",
+                      style: TextStyle(color: Colors.grey[400], fontSize: 11)
+                  )
+                ],
+              ),
+            ),
+
+            // Counter Button yang lebih Rapi
+            Container(
+              height: 32,
+              decoration: BoxDecoration(
+                  color: Colors.grey[800],
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.grey[700]!)
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildQtyBtn(Icons.remove, () => _updateCartItem(index, false, setModalState: setModalState)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                        "${item.quantity}",
+                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)
+                    ),
+                  ),
+                  _buildQtyBtn(Icons.add, () => _updateCartItem(index, true, setModalState: setModalState)),
+                ],
+              ),
+            ),
+
+            const SizedBox(width: 16),
+
+            // Total Harga Item
+            Text(
+                _currencyFormatter.format(item.subtotal),
+                style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w600)
+            ),
+          ],
+        ),
+      ),
+    ).animate().fadeIn(delay: (index * 50).ms).slideX(begin: 0.1); // Animasi masuk
+  }
+
+  // Helper kecil untuk tombol +/-
+  Widget _buildQtyBtn(IconData icon, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Icon(icon, size: 14, color: Colors.white),
+      ),
+    );
+  }
+
+  // Widget untuk item Booking Order (contoh)
+  Widget _buildBookingItemTile(String title, double price, IconData icon, VoidCallback onTap) {
+    if (kDebugMode) print('[Debug] PosScreen: Membangun Booking Item Tile untuk $title.');
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600, color: Colors.white),
+              ),
+              Row(
+                children: [
+                  Text(
+                    _currencyFormatter.format(price),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: onTap,
+                    child: Icon(icon, color: Colors.white.withOpacity(0.8), size: 20),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, thickness: 0.8, color: Colors.grey[700]),
+      ],
+    );
+  }
+
+  // [BARU] Logika Menghitung Saran Uang Pembayaran
+  List<double> _calculatePaymentSuggestions(double subtotal) {
+    final double pajak = subtotal * 0.11;
+    final double totalFinal = subtotal + pajak;
+
+    if (totalFinal <= 0) return [];
+    Set<double> suggestions = {totalFinal}; // Uang Pas
+
+    List<double> fractions = [2000, 5000, 10000, 20000, 50000, 100000];
+
+    for (var f in fractions) {
+      if (f > totalFinal) {
+        suggestions.add(f);
+        break;
+      }
+    }
+
+    double ceil10k = (totalFinal / 10000).ceil() * 10000;
+    if (ceil10k > totalFinal) suggestions.add(ceil10k);
+
+    double ceil50k = (totalFinal / 50000).ceil() * 50000;
+    if (ceil50k > totalFinal) suggestions.add(ceil50k);
+
+    double ceil100k = (totalFinal / 100000).ceil() * 100000;
+    if (ceil100k > totalFinal) suggestions.add(ceil100k);
+
+    return suggestions.toList()..sort();
+  }
+
+  // [BARU] Widget Tombol Smart Payment
+  // [REVISI] Widget Tombol Smart Payment
+  Widget _buildSmartPaymentButtons() {
+    final suggestions = _calculatePaymentSuggestions(_totalCart);
+    if (suggestions.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: suggestions.length,
+        separatorBuilder: (_,__) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final amount = suggestions[index];
+          final bool isExact = amount == _totalCart; // Logic Uang Pas tetap sama, hanya display
+
+          // Hitung total dengan pajak untuk perbandingan yang akurat di UI chip jika perlu
+          // Tapi di sini kita pakai logic sederhana, amount adalah saran uang yang akan dibayarkan.
+
+          return ActionChip(
+            label: Text(
+              isExact ? "Uang Pas" : _currencyFormatter.format(amount),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: isExact ? Colors.white : Colors.blue[800],
+                  fontWeight: FontWeight.bold
+              ),
+            ),
+            backgroundColor: isExact ? Colors.green : Colors.blue[50],
+            side: BorderSide.none,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            onPressed: () {
+              HapticFeedback.mediumImpact();
+
+              // [PERUBAHAN DI SINI]
+              // Panggil dialog pembayaran dengan membawa nominal uang ini
+              // Jadi saat popup muncul, field "Uang Diterima" sudah terisi otomatis
+              _showPaymentDialog(
+                  setModalState: null,
+                  initialCashAmount: amount // Kirim nominal shortcut
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+// Simulasi Loading 3 Detik (Untuk QRIS / EDC)
+  void _simulateAsyncPayment(StateSetter setStateDialog, BuildContext dialogContext, String method) async {
+    setStateDialog(() => _isPaymentProcessing = true);
+
+    // Tunggu 3 detik seolah-olah koneksi ke Xendit/Bank
+    await Future.delayed(const Duration(seconds: 3));
+
+    if (mounted) {
+      setStateDialog(() => _isPaymentProcessing = false);
+      _executePaymentDummy(dialogContext, method);
+    }
+  }
+
+  // Eksekusi Final (Panggil logic checkout asli)
+  void _executePaymentDummy(BuildContext dialogContext, String method) {
+    Navigator.pop(dialogContext); // Tutup Dialog UI
+
+    // Tampilkan Sukses UI Sementara
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+              child: const Icon(Icons.check, color: Colors.green, size: 40),
+            ).animate().scale(duration: 400.ms, curve: Curves.elasticOut),
+            const SizedBox(height: 16),
+            Text("Pembayaran Berhasil", style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18)),
+          ],
+        ),
+      ),
+    );
+
+    // Jalankan Logika Stok & API Asli di Background
+    // (Fungsi _processCheckout yang sudah Anda miliki sebelumnya)
+    _processCheckout(setModalState: null).then((_) {
+      Future.delayed(const Duration(seconds: 2), () {
+        // 2. Tutup Dialog Sukses (Centang Hijau)
+        Navigator.of(context).pop();
+
+        // 3. [PERBAIKAN PENTING] Tutup Bottom Sheet Cart jika sedang terbuka (Mode Mobile)
+        // Kita cek apakah width layar < 1200 (batas mobile layout kita)
+        if (MediaQuery.of(context).size.width <= 1200) {
+          // Cek apakah ada bottom sheet yang aktif agar tidak menutup screen utama
+          if (Navigator.canPop(context)) {
+            Navigator.of(context).pop();
+          }
+        }
+      });
+    });
+  }
+}

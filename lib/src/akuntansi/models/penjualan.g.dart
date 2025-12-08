@@ -36,6 +36,7 @@ Penjualan _$PenjualanFromJson(Map<String, dynamic> json) => Penjualan(
   id: json['_id'] as String?,
   tanggalPenjualan: json['tanggalPenjualan'] as String,
   nomorFaktur: json['nomorFaktur'] as String,
+  jenisPenjualan: json['jenisPenjualan'] as String,
   totalBiaya: (json['totalHarga'] as num).toDouble(),
   namaPelanggan: json['namaPelanggan'] as String,
   itemPenjualan: (json['itemPenjualan'] as List<dynamic>)
@@ -49,7 +50,8 @@ Penjualan _$PenjualanFromJson(Map<String, dynamic> json) => Penjualan(
 );
 
 Map<String, dynamic> _$PenjualanToJson(Penjualan instance) => <String, dynamic>{
-  '_id': instance.id,
+  '_id': ?instance.id,
+  'jenisPenjualan': instance.jenisPenjualan,
   'tanggalPenjualan': instance.tanggalPenjualan,
   'nomorFaktur': instance.nomorFaktur,
   'totalHarga': instance.totalBiaya,

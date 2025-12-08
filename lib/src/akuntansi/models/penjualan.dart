@@ -56,9 +56,10 @@ class ItemPenjualan {
 
 @JsonSerializable(explicitToJson: true)
 class Penjualan {
-  @JsonKey(name: '_id')
+  @JsonKey(name: '_id', includeIfNull: false)
   String? id;
 
+  final String jenisPenjualan; // Wajib: 'booking', 'dine-in', dll
   final String tanggalPenjualan;
   final String nomorFaktur;
 
@@ -86,6 +87,7 @@ class Penjualan {
     this.id,
     required this.tanggalPenjualan,
     required this.nomorFaktur,
+    required this.jenisPenjualan, // <--- Tambahkan ini
     required this.totalBiaya,
     required this.namaPelanggan,
     required this.itemPenjualan,

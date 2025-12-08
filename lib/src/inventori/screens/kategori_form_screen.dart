@@ -1,17 +1,20 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
 
 class KategoriFormScreen extends StatefulWidget {
   final Kategori? kategori;
-  final String tenantID; // <-- TAMBAHKAN INI
+  final String tenantID;
 
-  const KategoriFormScreen({super.key, this.kategori, required this.tenantID}); // <-- TAMBAHKAN INI
+  const KategoriFormScreen({super.key, this.kategori, required this.tenantID});
   @override
   State<KategoriFormScreen> createState() => _KategoriFormScreenState();
 }
 
 class _KategoriFormScreenState extends State<KategoriFormScreen> {
   final _formKey = GlobalKey<FormState>();
+
   late TextEditingController _namaKategoriController;
   late TextEditingController _kodeKategoriController;
   late TextEditingController _keteranganController;
@@ -19,12 +22,13 @@ class _KategoriFormScreenState extends State<KategoriFormScreen> {
   @override
   void initState() {
     super.initState();
-    _namaKategoriController =
-        TextEditingController(text: widget.kategori?.namaKategori ?? '');
-    _kodeKategoriController =
-        TextEditingController(text: widget.kategori?.kodeKategori ?? '');
-    _keteranganController =
-        TextEditingController(text: widget.kategori?.keterangan ?? '');
+    _namaKategoriController = TextEditingController(text: widget.kategori?.namaKategori ?? '');
+    _kodeKategoriController = TextEditingController(text: widget.kategori?.kodeKategori ?? '');
+    _keteranganController = TextEditingController(text: widget.kategori?.keterangan ?? '');
+
+    if (kDebugMode) {
+      print('[Debug] KategoriForm Init. Mode: ${widget.kategori == null ? "Create" : "Edit"}');
+    }
   }
 
   @override
@@ -42,93 +46,177 @@ class _KategoriFormScreenState extends State<KategoriFormScreen> {
         namaKategori: _namaKategoriController.text,
         kodeKategori: _kodeKategoriController.text,
         keterangan: _keteranganController.text.isEmpty ? null : _keteranganController.text,
-        tenantID: widget.tenantID, // <-- TAMBAHKAN tenantID SAAT MENYIMPAN
+        tenantID: widget.tenantID,
       );
+
+      if (kDebugMode) {
+        print('[Debug] KategoriForm: Validasi OK. Mengirim data kembali: ${newKategori.toJson()}');
+      }
+
+      // Mengembalikan objek Kategori ke List Screen
       Navigator.of(context).pop(newKategori);
+    } else {
+      if (kDebugMode) print('[Debug] KategoriForm: Validasi Gagal.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final isEdit = widget.kategori != null;
+
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        title:
-        Text(widget.kategori == null ? 'Tambah Kategori' : 'Edit Kategori'),
+        title: Text(
+            isEdit ? 'Edit Kategori' : 'Kategori Baru',
+            style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: Colors.black87,
+        centerTitle: true,
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Card(
-          elevation: 4,
-          shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextFormField(
-                    controller: _namaKategoriController,
-                    decoration: InputDecoration(
-                      labelText: 'Nama Kategori',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      prefixIcon: const Icon(Icons.label_outline),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Nama Kategori tidak boleh kosong';
-                      }
-                      return null;
-                    },
+        padding: const EdgeInsets.all(24.0),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // HEADER ICON
+              Center(
+                child: Container(
+                  width: 80, height: 80,
+                  margin: const EdgeInsets.only(bottom: 32, top: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.purple.withOpacity(0.1),
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _kodeKategoriController,
-                    decoration: InputDecoration(
-                      labelText: 'Kode Kategori',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      prefixIcon: const Icon(Icons.qr_code),
-                    ),
-                    validator: (value) {
-                      if (value == null || value.isEmpty) {
-                        return 'Kode Kategori tidak boleh kosong';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _keteranganController,
-                    decoration: InputDecoration(
-                      labelText: 'Keterangan',
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8)),
-                      prefixIcon: const Icon(Icons.notes),
-                    ),
-                    maxLines: 3,
-                  ),
-                  const SizedBox(height: 24),
-                  Center(
-                    child: ElevatedButton(
-                      onPressed: _saveKategori,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 40, vertical: 15),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                      ),
-                      child: const Text('Simpan Kategori',
-                          style: TextStyle(fontSize: 16)),
-                    ),
-                  ),
-                ],
+                  child: const Icon(Icons.category_outlined, size: 40, color: Colors.purple),
+                ),
               ),
-            ),
+
+              _buildLabel("Informasi Dasar"),
+              const SizedBox(height: 16),
+
+              // Input Nama
+              _buildTextField(
+                controller: _namaKategoriController,
+                label: "Nama Kategori",
+                hint: "Contoh: Makanan, Minuman",
+                icon: Icons.label_outline,
+                validator: (v) => (v == null || v.isEmpty) ? "Nama Kategori wajib diisi" : null,
+              ),
+              const SizedBox(height: 20),
+
+              // Input Kode
+              _buildTextField(
+                controller: _kodeKategoriController,
+                label: "Kode Kategori",
+                hint: "Contoh: KAT-001",
+                icon: Icons.qr_code,
+                validator: (v) => (v == null || v.isEmpty) ? "Kode Kategori wajib diisi" : null,
+              ),
+
+              const SizedBox(height: 32),
+              _buildLabel("Tambahan"),
+              const SizedBox(height: 16),
+
+              // Input Keterangan
+              _buildTextField(
+                controller: _keteranganController,
+                label: "Keterangan (Opsional)",
+                hint: "Deskripsi singkat kategori ini",
+                icon: Icons.notes,
+                maxLines: 3,
+              ),
+
+              const SizedBox(height: 40),
+
+              // Tombol Simpan
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: ElevatedButton(
+                  onPressed: _saveKategori,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.purple[700], // Warna Kategori
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    elevation: 2,
+                    shadowColor: Colors.purple.withOpacity(0.3),
+                  ),
+                  child: Text(
+                    'Simpan Data',
+                    style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
+      ),
+    );
+  }
+
+  // --- WIDGET HELPER UNTUK FORM YANG BERSIH ---
+
+  Widget _buildLabel(String text) {
+    return Text(
+      text.toUpperCase(),
+      style: GoogleFonts.poppins(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+          color: Colors.grey[500],
+          letterSpacing: 1.2
+      ),
+    );
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    required IconData icon,
+    int maxLines = 1,
+    String? Function(String?)? validator,
+  }) {
+    return TextFormField(
+      controller: controller,
+      maxLines: maxLines,
+      validator: validator,
+      style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w500),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        hintStyle: GoogleFonts.poppins(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
+        labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+        prefixIcon: Icon(icon, color: Colors.purple[300]),
+        filled: true,
+        fillColor: const Color(0xFFF9FAFB), // Abu sangat muda, modern look
+
+        // Border saat tidak aktif (polos)
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.grey.shade200),
+        ),
+
+        // Border saat diketik (highlight warna)
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(color: Colors.purple[300]!, width: 1.5),
+        ),
+
+        // Border saat error
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Colors.redAccent, width: 1),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: Colors.redAccent, width: 1.5),
+        ),
+
+        contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 20),
       ),
     );
   }

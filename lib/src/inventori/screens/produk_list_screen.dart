@@ -1,180 +1,339 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:intl/intl.dart';
+
+// Models & Services
 import 'package:produk_coba_coba/src/inventori/models/produk.dart';
 import 'package:produk_coba_coba/src/inventori/screens/produk_form_screen.dart';
-import 'package:produk_coba_coba/services/api_service.dart';
-import 'package:flutter/foundation.dart';
+import 'package:produk_coba_coba/services/inventory_service.dart';
 
 class ProdukListScreen extends StatefulWidget {
-  final String tenantID; // <-- TAMBAHKAN INI
-  const ProdukListScreen({super.key, required this.tenantID}); // <-- TAMBAHKAN INI
+  final String tenantID;
+  const ProdukListScreen({super.key, required this.tenantID});
 
   @override
   State<ProdukListScreen> createState() => _ProdukListScreenState();
 }
 
 class _ProdukListScreenState extends State<ProdukListScreen> {
-  final ApiService _apiService = ApiService();
-  late Future<List<Produk>> _produkFuture;
+  final InventoryService _apiService = InventoryService();
+  final NumberFormat _currencyFormatter = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+
+  List<Produk> _allProduk = [];
+  List<Produk> _filteredProduk = [];
+  bool _isLoading = true;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadProduk();
+    _searchController.addListener(_onSearchChanged);
   }
 
-  void _loadProduk() {
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    final query = _searchController.text.toLowerCase();
     setState(() {
-      _produkFuture = _apiService.getProduk(widget.tenantID); // <-- Pass tenantID
+      _filteredProduk = _allProduk.where((p) {
+        return p.namaProduk.toLowerCase().contains(query);
+      }).toList();
     });
   }
 
-  void _navigateToAddProduk() async {
-    final result = await Navigator.of(context).push<Produk>(
-      MaterialPageRoute(
-        builder: (context) => ProdukFormScreen(tenantID: widget.tenantID), // <-- Kirim tenantID
-      ),
-    );
+  Future<void> _loadProduk() async {
+    setState(() => _isLoading = true);
+    try {
+      if (kDebugMode) print('[Debug] ProdukList: Memuat data...');
+      final produk = await _apiService.getProduk(widget.tenantID);
+      setState(() {
+        _allProduk = produk;
+        _filteredProduk = produk;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $e')));
+    }
+  }
 
+  void _navigateToAddProduk() async {
+    HapticFeedback.mediumImpact();
+    final result = await Navigator.of(context).push<Produk>(
+      MaterialPageRoute(builder: (context) => ProdukFormScreen(tenantID: widget.tenantID)),
+    );
     if (result != null) {
-      try {
-        await _apiService.createProduk(result);
-        _loadProduk();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal menambahkan produk: $e')),
-          );
-        }
+      _saveProdukToApi(result, isEdit: false);
+    }
+  }
+
+  Future<void> _saveProdukToApi(Produk produk, {required bool isEdit}) async {
+    try {
+      if (isEdit) {
+        await _apiService.updateProduk(produk);
+      } else {
+        await _apiService.createProduk(produk);
+      }
+      _loadProduk();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isEdit ? 'Produk diperbarui' : 'Produk ditambahkan'),
+              backgroundColor: Colors.green,
+            )
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
       }
     }
+  }
+
+  // --- MODERN ACTION SHEET ---
+  void _showActionSheet(Produk produk) {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2)))),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  // Thumbnail kecil di header sheet
+                  Container(
+                    width: 50, height: 50,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      borderRadius: BorderRadius.circular(10),
+                      image: (produk.gambar != null && produk.gambar!.isNotEmpty)
+                          ? DecorationImage(image: NetworkImage(produk.gambar!), fit: BoxFit.cover)
+                          : null,
+                    ),
+                    child: (produk.gambar == null || produk.gambar!.isEmpty) ? const Icon(Icons.image, color: Colors.grey) : null,
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(produk.namaProduk, style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold)),
+                        Text("Stok: ${produk.stok}", style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600])),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 32),
+
+              ListTile(
+                leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.edit_outlined, color: Colors.blue)),
+                title: Text("Edit Produk", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                subtitle: Text("Ubah nama, harga, atau resep", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _navigateToEditProduk(produk);
+                },
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.delete_outline, color: Colors.red)),
+                title: Text("Hapus Produk", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.red)),
+                subtitle: Text("Data akan dihapus permanen", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _confirmDelete(produk);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _navigateToEditProduk(Produk produk) async {
     final result = await Navigator.of(context).push<Produk>(
-      MaterialPageRoute(
-        builder: (context) => ProdukFormScreen(produk: produk, tenantID: widget.tenantID), // <-- Kirim tenantID
-      ),
+      MaterialPageRoute(builder: (context) => ProdukFormScreen(produk: produk, tenantID: widget.tenantID)),
     );
-
     if (result != null) {
-      try {
-        await _apiService.updateProduk(result);
-        _loadProduk();
-      } catch (e) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal memperbarui produk: $e')),
-          );
-        }
-      }
+      _saveProdukToApi(result, isEdit: true);
     }
   }
 
-  void _deleteProduk(String id) async { // <-- Parameter diubah
-    print('--- DEBUG [ProdukList] Mencoba menghapus _id: $id ---');
-    try {
-      await _apiService.deleteProduk(id); // <-- Pass _id
-      _loadProduk();
-    } catch (e) {
-      if (mounted) {
-        print('--- DEBUG [ProdukList] GAGAL Delete: $e ---');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menghapus produk: $e')),
-        );
-      }
-    }
+  void _confirmDelete(Produk produk) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text("Hapus Produk?"),
+        content: Text("Yakin hapus '${produk.namaProduk}'?", style: GoogleFonts.poppins()),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Batal", style: TextStyle(color: Colors.grey))),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, elevation: 0),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (produk.id != null) {
+                try {
+                  await _apiService.deleteProduk(produk.id!);
+                  _loadProduk();
+                } catch (e) {
+                  // handle error
+                }
+              }
+            },
+            child: const Text("Hapus", style: TextStyle(color: Colors.white)),
+          )
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text('Daftar Produk'),
+        title: Text('Daftar Produk', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        foregroundColor: Colors.black87,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
-      body: FutureBuilder<List<Produk>>(
-        future: _produkFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
-          }
-          if (!snapshot.hasData || snapshot.data!.isEmpty) {
-            return const Center(child: Text('Tidak ada produk.'));
-          }
+      body: Column(
+        children: [
+          // SEARCH BAR
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 5))],
+            ),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: "Cari nama produk...",
+                hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
+                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                filled: true,
+                fillColor: const Color(0xFFF3F4F6),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
+              ),
+            ),
+          ),
 
-          final produkList = snapshot.data!;
-          return ListView.builder(
-            itemCount: produkList.length,
-            itemBuilder: (context, index) {
-              final produk = produkList[index];
-              return Card(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                elevation: 3,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-                child: ListTile(
-                  contentPadding:
-                  const EdgeInsets.symmetric(vertical: 10, horizontal: 15),
-                  leading: SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: (produk.gambar != null && produk.gambar!.isNotEmpty)
-                        ? ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.network(
-                        produk.gambar!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                        const Icon(Icons.broken_image,
-                            color: Colors.grey),
+          // LIST CONTENT
+          Expanded(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _filteredProduk.isEmpty
+                ? Center(child: Text("Belum ada produk", style: GoogleFonts.poppins(color: Colors.grey)))
+                : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _filteredProduk.length,
+              itemBuilder: (context, index) {
+                final produk = _filteredProduk[index];
+                final bool isStokAman = (produk.stok ?? 0) > 5;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2))],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _showActionSheet(produk),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            // Gambar
+                            Container(
+                              width: 60, height: 60,
+                              decoration: BoxDecoration(
+                                color: Colors.grey[100],
+                                borderRadius: BorderRadius.circular(12),
+                                image: (produk.gambar != null && produk.gambar!.isNotEmpty)
+                                    ? DecorationImage(image: NetworkImage(produk.gambar!), fit: BoxFit.cover)
+                                    : null,
+                              ),
+                              child: (produk.gambar == null || produk.gambar!.isEmpty)
+                                  ? const Icon(Icons.image_not_supported_outlined, color: Colors.grey)
+                                  : null,
+                            ),
+                            const SizedBox(width: 16),
+                            // Info
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    produk.namaProduk,
+                                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 15),
+                                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  ),
+                                  Text(
+                                    _currencyFormatter.format(produk.hargaJual ?? 0),
+                                    style: GoogleFonts.poppins(color: Colors.blue[700], fontWeight: FontWeight.w600, fontSize: 13),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            // Stok Chip
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                  color: isStokAman ? Colors.green[50] : Colors.red[50],
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(color: isStokAman ? Colors.green[200]! : Colors.red[200]!)
+                              ),
+                              child: Text(
+                                "Stok: ${produk.stok ?? 0}",
+                                style: TextStyle(fontSize: 10, color: isStokAman ? Colors.green[700] : Colors.red[700], fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    )
-                        : Container(
-                      decoration: BoxDecoration(
-                        color: Colors.grey[200],
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(Icons.image_not_supported,
-                          color: Colors.grey),
                     ),
                   ),
-                  title: Text(produk.namaProduk,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
-                  subtitle: Text('Stok: ${produk.stok ?? '-'}'), // 'kodeProduk' dihapus
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon:
-                        const Icon(Icons.edit, color: Colors.blueAccent),
-                        onPressed: () => _navigateToEditProduk(produk),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete,
-                            color: Colors.redAccent),
-                        onPressed: () {
-                          if (produk.id != null) {
-                            _deleteProduk(produk.id!); // Gunakan _id
-                          } else {
-                            print('ERROR: Produk _id adalah null, tidak bisa dihapus.');
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  onTap: () => _navigateToEditProduk(produk),
-                ),
-              );
-            },
-          );
-        },
+                ).animate().fadeIn().slideY(begin: 0.1);
+              },
+            ),
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: _navigateToAddProduk,
-        child: const Icon(Icons.add),
+        backgroundColor: Colors.blue[800],
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: Text("Produk Baru", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
       ),
     );
   }
