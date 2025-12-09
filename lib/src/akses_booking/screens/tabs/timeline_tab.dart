@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
@@ -39,13 +40,32 @@ class _TimelineTabState extends State<TimelineTab> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    if (widget.selectedDate.day == now.day && widget.selectedDate.month == now.month) {
-      _startHour = now.hour;
-    } else {
-      _startHour = 9; // Buka jam 9 pagi default
+
+    // 1. Ambil Waktu UTC (Waktu Universal)
+    final DateTime nowUtc = DateTime.now().toUtc();
+
+    // 2. Tambah 7 Jam untuk menjadi WIB (Hardcode Force WIB)
+    final DateTime nowWIB = nowUtc.add(const Duration(hours: 7));
+
+    if (kDebugMode) {
+      print("🌍 [TimelineTab] Device Time: ${DateTime.now()}");
+      print("🇮🇩 [TimelineTab] Force WIB: $nowWIB (Jam: ${nowWIB.hour})");
     }
 
+    // 3. Bandingkan tanggal yang dipilih dengan tanggal WIB saat ini
+    final bool isToday = widget.selectedDate.year == nowWIB.year &&
+        widget.selectedDate.month == nowWIB.month &&
+        widget.selectedDate.day == nowWIB.day;
+
+    if (isToday) {
+      // JIKA HARI INI: Mulai dari jam WIB sekarang
+      _startHour = nowWIB.hour;
+    } else {
+      // JIKA HARI LAIN: Mulai jam buka toko (09:00)
+      _startHour = 9;
+    }
+
+    // --- SETUP SCROLL LISTENER (JANGAN DIHAPUS) ---
     _headerScrollCtrl.addListener(() {
       if (_headerScrollCtrl.hasClients && _bodyScrollCtrl.hasClients) {
         if (_headerScrollCtrl.offset != _bodyScrollCtrl.offset) {

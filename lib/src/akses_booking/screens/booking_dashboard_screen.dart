@@ -11,7 +11,7 @@ import 'package:produk_coba_coba/src/akses_booking/widgets/create_booking_dialog
 
 class BookingDashboardScreen extends StatefulWidget {
   final String tenantID;
-  final String penggunaID; // Dibutuhkan untuk mencatat siapa yang membuat booking
+  final String penggunaID;
 
   const BookingDashboardScreen({
     super.key,
@@ -27,8 +27,6 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
   late TabController _tabController;
   final AsetBookingService _bookingService = AsetBookingService();
   Key _refreshKey = UniqueKey();
-
-  // State Global untuk Dashboard
   DateTime _selectedDate = DateTime.now();
 
   @override
@@ -45,9 +43,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
   }
 
   void _onDateChanged(DateTime newDate) {
-    setState(() {
-      _selectedDate = newDate;
-    });
+    setState(() => _selectedDate = newDate);
   }
 
   void _showCreateReservation() async {
@@ -62,11 +58,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
     );
 
     if (result == true) {
-      // [PERBAIKAN] Ganti Key untuk memaksa TabBarView rebuild ulang (Refresh Data)
-      setState(() {
-        _refreshKey = UniqueKey();
-      });
-
+      setState(() => _refreshKey = UniqueKey());
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("Reservasi berhasil dibuat"), backgroundColor: Colors.green),
       );
@@ -75,117 +67,93 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
 
   @override
   Widget build(BuildContext context) {
-    // Tema Warna Dark Mode sesuai Mockup
-    const bgColor = Color(0xFF1E1E1E); // Background Gelap
-    const cardColor = Color(0xFF2C2C2C); // Card agak terang
-    const accentColor = Colors.white;
+    // TEMA TERANG (PUTIH)
+    const bgColor = Colors.white;
+    const textColor = Colors.black87;
+    const iconColor = Colors.black54;
 
     return Scaffold(
       backgroundColor: bgColor,
       appBar: AppBar(
         backgroundColor: bgColor,
         elevation: 0,
+        iconTheme: const IconThemeData(color: textColor), // Back button hitam
         leading: Container(
           margin: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.grey[100],
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Icon(Icons.book_online, color: Colors.white),
+          child: const Icon(Icons.book_online, color: Colors.black),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(DateTime.now()),
-              style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey),
+              style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey[600]),
             ),
             Text(
               "Manajemen Booking",
-              style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+              style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold, color: textColor),
             ),
           ],
         ),
         actions: [
           IconButton(
               onPressed: () {},
-              icon: const Icon(Icons.notifications_outlined, color: Colors.white)
+              icon: const Icon(Icons.notifications_outlined, color: iconColor)
           ),
           const SizedBox(width: 16),
         ],
       ),
       body: Column(
         children: [
-          // 1. Toolbar & Filter Date (Hanya muncul di Timeline & Riwayat)
-          // --- REVISI TOOLBAR (Filter & Button) ---
+          // Toolbar
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: SingleChildScrollView( // <--- PERBAIKAN: Tambahkan Scroll Horizontal
+            child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
-                // Pastikan minimal lebar selebar layar agar justify spaceBetween jalan di layar besar
                 constraints: BoxConstraints(minWidth: MediaQuery.of(context).size.width - 32),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Date Picker Navigator
+                    // Date Navigator
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
-                        color: cardColor,
+                        color: Colors.grey[100],
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.grey.withOpacity(0.3)),
+                        border: Border.all(color: Colors.grey[300]!),
                       ),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min, // Agar tidak makan tempat
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          InkWell(
-                            onTap: () => _onDateChanged(_selectedDate.subtract(const Duration(days: 1))),
-                            child: const Icon(Icons.chevron_left, color: Colors.white, size: 20),
-                          ),
+                          InkWell(onTap: () => _onDateChanged(_selectedDate.subtract(const Duration(days: 1))), child: const Icon(Icons.chevron_left, color: Colors.black)),
                           const SizedBox(width: 8),
-                          Text(
-                            DateFormat('d MMM yyyy', 'id_ID').format(_selectedDate),
-                            style: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w500),
-                          ),
+                          Text(DateFormat('d MMM yyyy', 'id_ID').format(_selectedDate), style: GoogleFonts.poppins(color: Colors.black, fontWeight: FontWeight.w600)),
                           const SizedBox(width: 8),
-                          InkWell(
-                            onTap: () => _onDateChanged(_selectedDate.add(const Duration(days: 1))),
-                            child: const Icon(Icons.chevron_right, color: Colors.white, size: 20),
-                          ),
+                          InkWell(onTap: () => _onDateChanged(_selectedDate.add(const Duration(days: 1))), child: const Icon(Icons.chevron_right, color: Colors.black)),
                         ],
                       ),
                     ),
-
-                    const SizedBox(width: 16), // Jarak aman antar grup
-
+                    const SizedBox(width: 16),
                     // Action Buttons
                     Row(
-                      mainAxisSize: MainAxisSize.min,
                       children: [
                         OutlinedButton.icon(
                           onPressed: () {},
                           icon: const Icon(Icons.filter_list, size: 16),
-                          label: const Text("Filter"), // Teks dipersingkat agar muat
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: BorderSide(color: Colors.grey.withOpacity(0.5)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                          ),
+                          label: const Text("Filter"),
+                          style: OutlinedButton.styleFrom(foregroundColor: Colors.black, side: BorderSide(color: Colors.grey[300]!)),
                         ),
                         const SizedBox(width: 8),
                         ElevatedButton.icon(
                           onPressed: _showCreateReservation,
                           icon: const Icon(Icons.add_circle_outline, size: 16, color: Colors.white),
-                          label: const Text("Reservasi"), // Teks dipersingkat
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF424242),
-                            foregroundColor: Colors.white,
-                            textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          ),
+                          label: const Text("Reservasi"),
+                          style: ElevatedButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white),
                         ),
                       ],
                     )
@@ -195,18 +163,16 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
             ),
           ),
 
-          // 2. Tab Bar Custom
+          // Tab Bar
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: Colors.grey, width: 0.5)),
-            ),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey[300]!))),
             child: TabBar(
               controller: _tabController,
               isScrollable: true,
-              labelColor: Colors.white,
+              labelColor: Colors.black, // Active Text Hitam
               unselectedLabelColor: Colors.grey,
-              indicatorColor: Colors.white,
+              indicatorColor: Colors.black, // Indicator Hitam
               labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
               tabs: const [
                 Tab(text: "Dasbor Timeline"),
@@ -217,20 +183,14 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
             ),
           ),
 
-          // 3. Tab Content
+          // Tab Content
           Expanded(
             child: TabBarView(
               controller: _tabController,
-              key: _refreshKey, // [PENTING] Pasang Key di sini agar semua tab refresh saat key berubah
+              key: _refreshKey,
               children: [
-                TimelineTab(
-                  tenantID: widget.tenantID,
-                  selectedDate: _selectedDate,
-                ),
-                RiwayatSesiTab(
-                  tenantID: widget.tenantID,
-                  selectedDate: _selectedDate,
-                ),
+                TimelineTab(tenantID: widget.tenantID, selectedDate: _selectedDate),
+                RiwayatSesiTab(tenantID: widget.tenantID, selectedDate: _selectedDate),
                 AsetListTab(tenantID: widget.tenantID),
                 TarifListTab(tenantID: widget.tenantID),
               ],
