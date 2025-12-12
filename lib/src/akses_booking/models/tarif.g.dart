@@ -10,14 +10,10 @@ Tarif _$TarifFromJson(Map<String, dynamic> json) => Tarif(
   id: json['_id'] as String?,
   namaTarif: json['namaTarif'] as String,
   basisPerhitungan: json['basisPerhitungan'] as String,
-  harga: (json['harga'] as num).toDouble(),
-  durasiMinimum: json['durasiMinimum'] as String,
+  harga: _toDouble(json['harga']),
+  durasiMinimum: _toInt(json['durasiMinimum']),
+  tipeAsetID: _listIdsFromJson(json['tipeAsetID']),
   tenantID: _fieldFromJsonNullable(json['tenantID']),
-  tipeAsetID:
-      (json['tipeAsetID'] as List<dynamic>?)
-          ?.map((e) => e as String)
-          .toList() ??
-      [],
 );
 
 Map<String, dynamic> _$TarifToJson(Tarif instance) => <String, dynamic>{
@@ -26,6 +22,6 @@ Map<String, dynamic> _$TarifToJson(Tarif instance) => <String, dynamic>{
   'basisPerhitungan': instance.basisPerhitungan,
   'harga': instance.harga,
   'durasiMinimum': instance.durasiMinimum,
-  'tenantID': instance.tenantID,
   'tipeAsetID': instance.tipeAsetID,
+  'tenantID': instance.tenantID,
 };

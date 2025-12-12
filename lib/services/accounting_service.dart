@@ -100,36 +100,53 @@ class AccountingService extends BaseApiService {
     }
   }
 
-  Future<Penjualan> createPenjualan(Penjualan jual) async {
+  // --- GET BY ID (RETURN MODEL) ---
+  Future<Penjualan> getPenjualanById(String id) async {
     try {
-      final response = await dio.post(_pathPenjualan, data: jual.toJson());
-
-      // [PERBAIKAN LOGIC PARSING]
-      final body = response.data;
-      if (body is Map<String, dynamic> && body.containsKey('data')) {
-        return Penjualan.fromJson(body['data']);
-      }
+      // Backend controller getById tidak mewajibkan tenantID di query, tapi bagus untuk konsistensi
+      final response = await dio.get('$_pathPenjualan/$id');
       return Penjualan.fromJson(unwrapData(response.data));
     } catch (e) {
-      Log.e('AccountingService', 'createPenjualan Error', error: e);
-      // Pesan error spesifik dari backend (misal: "Stok habis") akan diteruskan
-      throw ServerException(_parseError(e, 'Gagal membuat Penjualan'));
+      throw ServerException(_parseError(e, 'Gagal memuat detail penjualan'));
     }
   }
 
-  Future<Penjualan> updatePenjualan(Penjualan jual) async {
-    if (jual.id == null) throw ServerException("ID Penjualan tidak valid");
+  // --- GET BY ID (RETURN MAP - UTK UI LAMA) ---
+  // Digunakan oleh RiwayatSesiTab jika butuh akses data mentah (nama pelanggan populate, dll)
+  Future<Map<String, dynamic>?> getPenjualanByIdSimple(String id) async {
     try {
-      final response = await dio.put('$_pathPenjualan/${jual.id}', data: jual.toJson());
+      final response = await dio.get('$_pathPenjualan/$id');
+      final data = unwrapData(response.data);
+      if (data is Map<String, dynamic>) return data;
+      return null;
+    } catch (e) {
+      return null; // Silent error untuk UI helper
+    }
+  }
 
-      final body = response.data;
-      if (body is Map<String, dynamic> && body.containsKey('data')) {
-        return Penjualan.fromJson(body['data']);
-      }
+  Future<Penjualan> createPenjualan(Penjualan penjualan) async {
+    try {
+      final data = penjualan.toJson();
+      // Hapus ID jika null agar tidak dikirim ke backend
+      data.removeWhere((key, value) => value == null);
+
+      final response = await dio.post(_pathPenjualan, data: data);
       return Penjualan.fromJson(unwrapData(response.data));
     } catch (e) {
-      Log.e('AccountingService', 'updatePenjualan Error', error: e);
-      throw ServerException(_parseError(e, 'Gagal memperbarui Penjualan'));
+      throw ServerException(_parseError(e, 'Gagal membuat penjualan'));
+    }
+  }
+
+  Future<Penjualan> updatePenjualan(Penjualan penjualan) async {
+    if (penjualan.id == null) throw ServerException("ID Penjualan null");
+    try {
+      final data = penjualan.toJson();
+      data.removeWhere((key, value) => value == null);
+
+      final response = await dio.put('$_pathPenjualan/${penjualan.id}', data: data);
+      return Penjualan.fromJson(unwrapData(response.data));
+    } catch (e) {
+      throw ServerException(_parseError(e, 'Gagal update penjualan'));
     }
   }
 
@@ -197,23 +214,6 @@ class AccountingService extends BaseApiService {
     } catch (e) {
       Log.e('AccountingService', 'deletePembelian Error', error: e);
       throw ServerException(_parseError(e, 'Gagal menghapus Pembelian'));
-    }
-  }
-
-  // Method ini dibutuhkan oleh timeline_tab.dart untuk menampilkan nama pelanggan
-  Future<dynamic> getPenjualanByIdSimple(String id) async {
-    try {
-      final response = await dio.get('$_pathPenjualan/$id');
-      final body = response.data;
-
-      // Jika response dibungkus data: { ... }
-      if (body is Map<String, dynamic> && body.containsKey('data')) {
-        return body['data'];
-      }
-      return body;
-    } catch (e) {
-      Log.e('AccountingService', 'getPenjualanByIdSimple Error', error: e);
-      return null;
     }
   }
 

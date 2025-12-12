@@ -128,7 +128,9 @@ class _PenjualanListScreenState extends State<PenjualanListScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: ListTile(
                   title: Text(jual.nomorFaktur, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Text('Pelanggan: ${jual.namaPelanggan}\nTotal: Rp ${jual.totalBiaya.toStringAsFixed(0)}'),
+                  subtitle: Text(
+                      'ID Pelanggan: ${jual.pelangganID ?? "Umum"}\nTotal: Rp ${jual.totalBiaya.toStringAsFixed(0)}'
+                  ),
                   isThreeLine: true,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,

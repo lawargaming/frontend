@@ -11,7 +11,7 @@ BahanBaku _$BahanBakuFromJson(Map<String, dynamic> json) => BahanBaku(
   namaBahan: json['namaBahan'] as String,
   stok: _stokFromJson(json['stok']),
   satuan: json['satuan'] as String,
-  tenantID: json['tenantID'] as String?,
+  tenantID: _fieldFromJsonNullable(json['tenantID']),
 );
 
 Map<String, dynamic> _$BahanBakuToJson(BahanBaku instance) => <String, dynamic>{

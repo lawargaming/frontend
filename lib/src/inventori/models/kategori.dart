@@ -1,25 +1,16 @@
-import 'dart:math';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'kategori.g.dart';
 
-// --- TAMBAHKAN FUNGSI HELPER INI ---
-// Helper ini akan membaca ID, baik sebagai String atau Map
+// --- HELPER UNTUK PARSING ID/OBJECT ---
 String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) {
-    return null; // Jika null, kembalikan null
-  }
-  if (jsonValue is String) {
-    return jsonValue; // Kasus 1: ID adalah String
-  }
+  if (jsonValue == null) return null;
+  if (jsonValue is String) return jsonValue;
   if (jsonValue is Map<String, dynamic>) {
-    // Kasus 2: ID adalah Objek/Map (seperti di log Anda)
-    // Kita ambil '_id' dari dalam Map itu.
     return jsonValue['_id'] as String?;
   }
-  return null; // Tipe tidak dikenal
+  return null;
 }
-// --- AKHIR HELPER ---
 
 @JsonSerializable()
 class Kategori {
@@ -30,10 +21,9 @@ class Kategori {
   final String kodeKategori;
   final String? keterangan;
 
-  // --- TERAPKAN HELPER DI SINI ---
+  // Backend mengirim tenantID sebagai ObjectId (bisa populated/tidak)
   @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
-  // --- AKHIR PERBAIKAN ---
 
   Kategori({
     this.id,

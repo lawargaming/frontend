@@ -1,10 +1,20 @@
-import 'dart:math';
 import 'package:json_annotation/json_annotation.dart';
 
 part 'bahan_baku.g.dart';
 
+// Helper Stok (Backend number -> Dart int)
 int _stokFromJson(dynamic json) {
   return int.tryParse(json.toString()) ?? 0;
+}
+
+// Helper ID/Object
+String? _fieldFromJsonNullable(dynamic jsonValue) {
+  if (jsonValue == null) return null;
+  if (jsonValue is String) return jsonValue;
+  if (jsonValue is Map<String, dynamic>) {
+    return jsonValue['_id'] as String?;
+  }
+  return null;
 }
 
 @JsonSerializable()
@@ -12,38 +22,25 @@ class BahanBaku {
   @JsonKey(name: '_id')
   String? id;
 
-
-  // Sesuai JSON: "namaBahan"
-  @JsonKey(name: 'namaBahan')
   final String namaBahan;
 
-  // Sesuai JSON: "stok"
-  @JsonKey(fromJson: _stokFromJson, name: 'stok')
+  @JsonKey(fromJson: _stokFromJson)
   final int stok;
 
-  // Sesuai JSON: "satuan"
-  @JsonKey(name: 'satuan')
   final String satuan;
 
-  // --- FITUR BARU ---
+  // Backend mengirim tenantID sebagai ObjectId
+  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
-  // --- AKHIR FITUR BARU ---
 
   BahanBaku({
     this.id,
     required this.namaBahan,
     required this.stok,
     required this.satuan,
-    this.tenantID, // Tambahkan di constructor
+    this.tenantID,
   });
 
   factory BahanBaku.fromJson(Map<String, dynamic> json) => _$BahanBakuFromJson(json);
   Map<String, dynamic> toJson() => _$BahanBakuToJson(this);
-}
-
-// Fungsi helper (tetap sama)
-String generateBahanBakuID() {
-  final random = Random();
-  final number = random.nextInt(999).toString().padLeft(3, '0');
-  return 'BB$number';
 }

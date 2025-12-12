@@ -76,10 +76,17 @@ class InventoryService extends BaseApiService {
 
   Future<List<Produk>> getProduk(String tenantID) async {
     try {
+      print("📡 [InventoryService] Requesting Produk for Tenant: $tenantID"); // DEBUG REQUEST
+
       final response = await dio.get(_pathProduk, queryParameters: {'tenantID': tenantID});
+      print("✅ [InventoryService] Produk Response Code: ${response.statusCode}"); // DEBUG STATUS
+
       final List rawList = unwrapData(response.data);
+      print("📦 [InventoryService] Total Produk Fetched: ${rawList.length}"); // DEBUG JUMLAH DATA
+
       return rawList.map((json) => Produk.fromJson(json)).toList();
     } catch (e) {
+      print("🛑 [InventoryService] Error getProduk: $e"); // DEBUG ERROR
       Log.e('InventoryService', 'getProduk Error', error: e);
       throw ServerException('Gagal memuat produk');
     }
@@ -159,6 +166,7 @@ class InventoryService extends BaseApiService {
 
   Future<List<BahanBaku>> getBahanBaku(String tenantID) async {
     try {
+
       final response = await dio.get(_pathBahanBaku, queryParameters: {'tenantID': tenantID});
       final List raw = unwrapData(response.data);
       return raw.map((e) => BahanBaku.fromJson(e)).toList();

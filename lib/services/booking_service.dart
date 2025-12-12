@@ -47,27 +47,20 @@ class AsetBookingService extends BaseApiService {
   Future<List<TipeAset>> getTipeAset(String tenantID) async {
     try {
       final response = await dio.get(_pathTipeAset, queryParameters: {'tenantID': tenantID});
-      final List rawList = unwrapData(response.data);
-      return rawList.map((json) => TipeAset.fromJson(json)).toList();
+      final List raw = unwrapData(response.data);
+      return raw.map((e) => TipeAset.fromJson(e)).toList();
     } catch (e) {
-      final msg = _parseError(e, 'Gagal memuat Tipe Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal memuat tipe aset');
     }
   }
 
-  Future<TipeAset> createTipeAset(TipeAset data) async {
+  // Helper Create Tipe Aset (dipakai di UI Tarif)
+  Future<TipeAset> createTipeAset(TipeAset tipe) async {
     try {
-      final response = await dio.post(_pathTipeAset, data: data.toJson());
-      final body = response.data;
-      if (body is Map<String, dynamic> && body.containsKey('data')) {
-        return TipeAset.fromJson(body['data']);
-      }
+      final response = await dio.post(_pathTipeAset, data: tipe.toJson());
       return TipeAset.fromJson(unwrapData(response.data));
     } catch (e) {
-      final msg = _parseError(e, 'Gagal membuat Tipe Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal buat tipe aset');
     }
   }
 
@@ -104,63 +97,45 @@ class AsetBookingService extends BaseApiService {
 
   Future<List<Tarif>> getTarif(String tenantID) async {
     try {
+      // [UPDATE] Wajib kirim tenantID
       final response = await dio.get(_pathTarif, queryParameters: {'tenantID': tenantID});
-      final List rawList = unwrapData(response.data);
-      return rawList.map((json) => Tarif.fromJson(json)).toList();
+      final List raw = unwrapData(response.data);
+      return raw.map((e) => Tarif.fromJson(e)).toList();
     } catch (e) {
-      final msg = _parseError(e, 'Gagal memuat Tarif');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException(_parseError(e, 'Gagal memuat tarif'));
     }
   }
 
-  Future<Tarif> createTarif(Tarif data) async {
+  Future<Tarif> createTarif(Tarif tarif) async {
     try {
-      final response = await dio.post(_pathTarif, data: data.toJson());
-      final responseData = response.data;
-      if (responseData is Map<String, dynamic> && responseData.containsKey('data')) {
-        return Tarif.fromJson(responseData['data']);
-      }
+      // [UPDATE] Kirim body lengkap termasuk tenantID
+      final response = await dio.post(_pathTarif, data: tarif.toJson());
       return Tarif.fromJson(unwrapData(response.data));
     } catch (e) {
-      final msg = _parseError(e, 'Gagal membuat Tarif');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
-    }
-  }
-
-  Future<Tarif> updateTarif(Tarif data) async {
-    if (data.id == null || data.tenantID == null) throw ServerException("ID/TenantID Tarif tidak valid");
-    try {
-      final response = await dio.put(
-          '$_pathTarif/${data.id}',
-          data: data.toJson(),
-          queryParameters: {'tenantID': data.tenantID}
-      );
-
-      final responseData = response.data;
-      if (responseData is Map<String, dynamic> && responseData.containsKey('data')) {
-        return Tarif.fromJson(responseData['data']);
-      }
-      return Tarif.fromJson(unwrapData(response.data));
-    } catch (e) {
-      final msg = _parseError(e, 'Gagal memperbarui Tarif');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException(_parseError(e, 'Gagal buat tarif'));
     }
   }
 
   Future<void> deleteTarif(String id, String tenantID) async {
     try {
-      // Backend pakai req.query -> queryParameters
-      await dio.delete(
-          '$_pathTarif/$id',
-          queryParameters: {'tenantID': tenantID}
-      );
+      // [UPDATE] Wajib kirim tenantID di query saat delete
+      await dio.delete('$_pathTarif/$id', queryParameters: {'tenantID': tenantID});
     } catch (e) {
-      final msg = _parseError(e, 'Gagal menghapus Tarif');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException(_parseError(e, 'Gagal hapus tarif'));
+    }
+  }
+
+  Future<Tarif> updateTarif(Tarif tarif) async {
+    try {
+      // [UPDATE] Wajib kirim tenantID di query saat update
+      final response = await dio.put(
+        '$_pathTarif/${tarif.id}',
+        data: tarif.toJson(),
+        queryParameters: {'tenantID': tarif.tenantID},
+      );
+      return Tarif.fromJson(unwrapData(response.data));
+    } catch (e) {
+      throw ServerException(_parseError(e, 'Gagal update tarif'));
     }
   }
 
@@ -171,12 +146,10 @@ class AsetBookingService extends BaseApiService {
   Future<List<Aset>> getAset(String tenantID) async {
     try {
       final response = await dio.get(_pathAset, queryParameters: {'tenantID': tenantID});
-      final List rawList = unwrapData(response.data);
-      return rawList.map((json) => Aset.fromJson(json)).toList();
+      final List raw = unwrapData(response.data);
+      return raw.map((e) => Aset.fromJson(e)).toList();
     } catch (e) {
-      final msg = _parseError(e, 'Gagal memuat Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal memuat aset');
     }
   }
 

@@ -6,6 +6,7 @@ import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
 import 'package:produk_coba_coba/src/inventori/models/produk.dart'; // <-- IMPOR BARU
 import 'package:produk_coba_coba/services/accounting_service.dart';
 import 'package:produk_coba_coba/services/inventory_service.dart';
+import 'package:produk_coba_coba/src/akuntansi/models/item_penjualan.dart'; // [FIX] Import ItemPenjualan
 
 class PenjualanFormScreen extends StatefulWidget {
   final Penjualan? penjualan;
@@ -30,9 +31,9 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
   // Controller untuk header
   late TextEditingController _tanggalController;
   late TextEditingController _nomorFakturController;
-  late TextEditingController _namaPelangganController;
   late DateTime _selectedDate;
   String _selectedStatus = 'UNPAID'; // Default
+  String _selectedJenisPenjualan = 'dine-in';
 
   // State untuk data & item
   List<Produk> _produkList = []; // <-- STATE BARU
@@ -44,22 +45,27 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
   void initState() {
     super.initState();
 
-    _selectedDate = widget.penjualan != null
-        ? DateTime.parse(widget.penjualan!.tanggalPenjualan)
-        : DateTime.now();
+    // [FIX] Logic Date Init
+    if (widget.penjualan != null && widget.penjualan!.tanggalPenjualan != null) {
+      _selectedDate = widget.penjualan!.tanggalPenjualan!;
+    } else {
+      _selectedDate = DateTime.now();
+    }
+
     _tanggalController = TextEditingController(
         text: DateFormat('dd MMMM yyyy', 'id_ID').format(_selectedDate));
 
     _nomorFakturController = TextEditingController(text: widget.penjualan?.nomorFaktur ?? '');
-    _namaPelangganController = TextEditingController(text: widget.penjualan?.namaPelanggan ?? '');
 
     if (widget.penjualan != null) {
       _selectedStatus = widget.penjualan!.statusPembayaran;
+      _selectedJenisPenjualan = widget.penjualan!.jenisPenjualan;
       _items = List<ItemPenjualan>.from(widget.penjualan!.itemPenjualan); // Salin list
     }
 
     _loadDependencies();
     _hitungTotal(); // Hitung total awal
+
     if (kDebugMode) {
       print('[Debug] PenjualanForm: tenantID=${widget.tenantID}, penggunaID=${widget.penggunaID}');
     }
@@ -92,7 +98,6 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
   void dispose() {
     _tanggalController.dispose();
     _nomorFakturController.dispose();
-    _namaPelangganController.dispose();
     super.dispose();
   }
 
@@ -139,19 +144,20 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
 
       final newPenjualan = Penjualan(
         id: widget.penjualan?.id,
-        tanggalPenjualan: _selectedDate.toIso8601String(),
+        tanggalPenjualan: _selectedDate,
         nomorFaktur: _nomorFakturController.text,
+        jenisPenjualan: _selectedJenisPenjualan,
 
-        // [BARU] Tambahkan default value atau dropdown di UI
-        jenisPenjualan: 'dine-in', // Default sementara, idealnya tambahkan dropdown input
+        // [FIX] Backend butuh ID Pelanggan (ObjectId).
+        // Jika form input nama manual (string), kirim null.
+        // Backend harus diubah jika ingin terima nama string, atau frontend sediakan dropdown pelanggan.
+        pelangganID: null,
 
-        namaPelanggan: _namaPelangganController.text,
         statusPembayaran: _selectedStatus,
         itemPenjualan: _items,
         totalBiaya: _totalBiaya,
         sisaTagihan: sisaTagihan,
         tenantID: widget.tenantID,
-        penggunaID: widget.penggunaID,
       );
 
       if (kDebugMode) {
@@ -258,17 +264,20 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
                     if (formKey.currentState!.validate()) {
                       final int jumlah = int.parse(jumlahController.text);
                       final double harga = double.parse(hargaController.text);
+// Hitung subtotal & harga kotor
+                      final double subTotal = jumlah * harga;
 
                       final newItem = ItemPenjualan(
                         produkID: selectedProduk!.id!,
                         namaProduk: selectedProduk!.namaProduk,
                         jumlah: jumlah,
-                        // --- PERBAIKAN: Gunakan hargaJual ---
-                        hargaJual: harga, // Harga yang mungkin di-override
-                        // --- AKHIR PERBAIKAN ---
-                        subTotal: jumlah * harga,
-                        hargaKotor: jumlah * harga,
+                        hargaJual: harga,
+                        subTotal: subTotal,
+                        // Field baru wajib:
+                        hargaKotor: subTotal,
                         jumlahDiskon: 0,
+                        diskonID: null,
+                        sesiBookingID: null,
                       );
 
                       setState(() {
@@ -327,15 +336,6 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
                     validator: (v) => v!.isEmpty ? 'Nomor Faktur tidak boleh kosong' : null,
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _namaPelangganController,
-                    decoration: const InputDecoration(
-                      labelText: 'Nama Pelanggan',
-                      prefixIcon: Icon(Icons.person_search),
-                    ),
-                    validator: (v) => v!.isEmpty ? 'Nama Pelanggan tidak boleh kosong' : null,
-                  ),
-                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
@@ -370,6 +370,25 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 16),
+// [BARU] Dropdown Jenis Penjualan
+                  DropdownButtonFormField<String>(
+                    value: _selectedJenisPenjualan,
+                    decoration: const InputDecoration(
+                      labelText: 'Jenis Pesanan',
+                      prefixIcon: Icon(Icons.restaurant_menu),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: ['dine-in', 'takeaway'] // Sesuai Enum Backend
+                        .map((type) => DropdownMenuItem(
+                      value: type,
+                      child: Text(type == 'dine-in' ? 'Makan di Tempat' : 'Bawa Pulang'),
+                    ))
+                        .toList(),
+                    onChanged: (value) {
+                      if (value != null) setState(() => _selectedJenisPenjualan = value);
+                    },
                   ),
                 ],
               ),

@@ -40,6 +40,8 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
 
   Future<void> _loadRealTimeStats() async {
     if (!mounted) return;
+    print("\n🔄 [InventoryHub] Memulai Sinkronisasi Data..."); // DEBUG START
+
     setState(() {
       _isLoading = true;
       _errorMsg = '';
@@ -54,6 +56,8 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
       final produkList = results[0] as List<Produk>;
       final bahanList = results[1] as List<BahanBaku>;
 
+      print("📊 [InventoryHub] Data Diterima UI -> Produk: ${produkList.length}, Bahan: ${bahanList.length}");
+
       final lowProduk = produkList.where((p) => (p.stok ?? 0) <= 5).length;
       final lowBahan = bahanList.where((b) => b.stok <= 5).length;
 
@@ -66,6 +70,7 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
         });
       }
     } catch (e) {
+      print("🔥 [InventoryHub] FATAL ERROR: $e"); // DEBUG CRASH
       if (mounted) {
         setState(() {
           _isLoading = false;

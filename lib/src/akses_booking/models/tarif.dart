@@ -2,32 +2,53 @@ import 'package:json_annotation/json_annotation.dart';
 
 part 'tarif.g.dart';
 
+// --- HELPER 1: Parsing List ID (Handle String/Object) ---
+List<String> _listIdsFromJson(dynamic json) {
+  if (json == null) return [];
+  if (json is List) {
+    return json.map((e) {
+      if (e is String) return e;
+      if (e is Map<String, dynamic>) return e['_id'] as String? ?? '';
+      return '';
+    }).where((e) => e.isNotEmpty).toList();
+  }
+  return [];
+}
+
+// --- HELPER 2: Parsing ID Tunggal ---
 String? _fieldFromJsonNullable(dynamic jsonValue) {
   if (jsonValue == null) return null;
   if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) return jsonValue['_id'] as String?;
+  if (jsonValue is Map<String, dynamic>) {
+    return jsonValue['_id'] as String?;
+  }
   return null;
 }
 
-@JsonSerializable()
+// --- HELPER 3: Parsing Angka Aman ---
+int _toInt(dynamic json) => int.tryParse(json.toString()) ?? 0;
+double _toDouble(dynamic json) => double.tryParse(json.toString()) ?? 0.0;
+
+@JsonSerializable(explicitToJson: true)
 class Tarif {
   @JsonKey(name: '_id')
   String? id;
 
   final String namaTarif;
+  final String basisPerhitungan; // "per jam" atau "per sesi"
 
-  // Enum: "per jam", "per sesi"
-  final String basisPerhitungan;
-
+  @JsonKey(fromJson: _toDouble)
   final double harga;
-  final String durasiMinimum;
+
+  @JsonKey(fromJson: _toInt)
+  final int durasiMinimum;
+
+  // [UPDATE] Sekarang List<String> karena satu tarif bisa untuk banyak tipe aset
+  @JsonKey(fromJson: _listIdsFromJson)
+  List<String>? tipeAsetID;
 
   @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
-
-  // Array of TipeAset IDs
-  @JsonKey(defaultValue: [])
-  final List<String>? tipeAsetID;
 
   Tarif({
     this.id,
@@ -35,8 +56,8 @@ class Tarif {
     required this.basisPerhitungan,
     required this.harga,
     required this.durasiMinimum,
-    this.tenantID,
     this.tipeAsetID,
+    this.tenantID,
   });
 
   factory Tarif.fromJson(Map<String, dynamic> json) => _$TarifFromJson(json);

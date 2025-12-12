@@ -31,7 +31,6 @@ class CreateBookingDialog extends StatefulWidget {
 class _CreateBookingDialogState extends State<CreateBookingDialog> {
   final PelangganService _pelangganService = PelangganService();
   final AsetBookingService _bookingService = AsetBookingService();
-  final AccountingService _accountingService = AccountingService();
   final _formKey = GlobalKey<FormState>();
 
   List<Pelanggan> _pelangganList = [];
@@ -146,58 +145,58 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lengkapi data!")));
       return;
     }
+
     setState(() => _isSubmitting = true);
+
     try {
-      final double calculatedCost = _calculateTotalCost();
+      // 1. Hitung Estimasi (Hanya untuk Log/UI, Backend hitung ulang)
+      final double estimatedCost = _calculateTotalCost();
+
+      // 2. Siapkan Waktu
       final startTime = DateTime(
           _selectedDate.year, _selectedDate.month, _selectedDate.day,
           _selectedTime.hour, _selectedTime.minute
       );
       final endTime = startTime.add(Duration(minutes: _durationMinutes));
-      final String noFaktur = "INV-${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(999)}";
 
-      final itemJual = ItemPenjualan(
-        produkID: _selectedAsetId,
-        namaProduk: "Sesi Booking",
-        jumlah: 1,
-        hargaJual: calculatedCost,
-        subTotal: calculatedCost,
-        hargaKotor: calculatedCost,
-        jumlahDiskon: 0,
-      );
+      if (kDebugMode) {
+        print("📝 Submitting Booking...");
+        print("👤 Pelanggan: $_selectedPelangganId");
+        print("🛋️ Aset: $_selectedAsetId");
+        print("⏰ Start: $startTime | End: $endTime");
+      }
 
-      final newPenjualan = Penjualan(
-        tenantID: widget.tenantID,
-        tanggalPenjualan: DateTime.now().toIso8601String(),
-        nomorFaktur: noFaktur,
-        jenisPenjualan: 'booking',
-        statusPembayaran: 'UNPAID',
-        totalBiaya: calculatedCost,
-        sisaTagihan: calculatedCost,
-        namaPelanggan: _selectedPelangganId!,
-        penggunaID: widget.penggunaID,
-        itemPenjualan: [itemJual],
-      );
-
-      final createdPenjualan = await _accountingService.createPenjualan(newPenjualan);
-      if (createdPenjualan.id == null) throw Exception("ID Penjualan Null");
-
+      // 3. Buat Object Booking (Langsung, tanpa bikin Penjualan dulu)
       final newBooking = SesiBooking(
         tenantID: widget.tenantID,
         penggunaID: widget.penggunaID,
-        penjualanID: createdPenjualan.id,
+
+        // [PENTING] Backend Wajib Data Pelanggan
+        dataPelanggan: _selectedPelangganId,
+
+        // [PENTING] Mapping ID Aset
         asetID: _selectedAsetId,
+
         waktuMulai: startTime,
-        waktuSelesai: endTime,
+        waktuSelesai: endTime, // Backend butuh ini untuk hitung durasi
+
+        // Field opsional (Backend akan hitung ulang, tapi dikirim tidak apa2)
         durasiMenit: _durationMinutes,
+        totalBiaya: estimatedCost,
         status: 'Aktif',
-        totalBiaya: calculatedCost,
       );
 
+      // 4. Kirim ke Backend
       await _bookingService.createBooking(newBooking);
-      if (mounted) Navigator.pop(context, true);
+
+      if (mounted) Navigator.pop(context, true); // Sukses & Refresh
+
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal: $e"), backgroundColor: Colors.red));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text("Gagal: $e"), backgroundColor: Colors.red)
+        );
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

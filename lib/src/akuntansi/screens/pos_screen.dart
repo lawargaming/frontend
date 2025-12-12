@@ -13,6 +13,7 @@ import 'package:badges/badges.dart' as badges;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart'; // <-- PERBAIKAN 1: Tambahkan impor
 import 'package:flutter_animate/flutter_animate.dart'; // Wajib ada
+import 'package:produk_coba_coba/src/akuntansi/models/item_penjualan.dart';
 
 class PosScreen extends StatefulWidget {
   final String tenantID;
@@ -599,14 +600,12 @@ class _PosScreenState extends State<PosScreen> {
     setModalState?.call(() {});
 
     try {
-      // --- HITUNG TOTAL FINAL ---
+      // --- 1. HITUNG TOTAL FINAL ---
       final double pajak = _totalCart * 0.11;
       final double totalFinal = _totalCart + pajak;
 
-      // 1. Siapkan data Penjualan
-      // [REVISI] 1. Siapkan data ItemPenjualan sesuai model baru
-      if (kDebugMode) print('[Debug] PosScreen: Langkah 1/3: Menyiapkan data Penjualan...');
-
+      // --- 2. SIAPKAN ITEM PENJUALAN ---
+      // Pastikan import model ItemPenjualan sudah ada
       final List<ItemPenjualan> itemPenjualanList = _cart.map((cartItem) {
         final double hargaJual = cartItem.produk.hargaJual ?? 0.0;
         final double subTotal = cartItem.subtotal;
@@ -617,103 +616,102 @@ class _PosScreenState extends State<PosScreen> {
             jumlah: cartItem.quantity,
             hargaJual: hargaJual,
             subTotal: subTotal,
-            // [BARU] Field tambahan sesuai model revisi
-            hargaKotor: subTotal, // Asumsi belum ada diskon per item di POS
+            // [UPDATE] Field baru wajib di backend
+            hargaKotor: subTotal,
             jumlahDiskon: 0,
             diskonID: null,
             sesiBookingID: null
         );
       }).toList();
 
-      // [REVISI] 2. Siapkan Objek Penjualan
+      // --- 3. BUAT OBJEK PENJUALAN ---
+      // [FIX ERROR] Sesuaikan nama parameter dengan Model Penjualan yang baru
       final newPenjualan = Penjualan(
-          tanggalPenjualan: DateTime.now().toIso8601String(),
-          nomorFaktur: 'POS-${DateTime.now().millisecondsSinceEpoch}',
+        // [FIX] Parse tanggal dari String ke DateTime? (Backend terima Date)
+        // Jika backend minta String ISO, ubah model Penjualan fieldnya jadi String.
+        // Tapi di model Flutter kita pakai DateTime?, jadi parse dulu.
+        tanggalPenjualan: DateTime.now(),
 
-          // [BARU] Field wajib 'jenisPenjualan'
-          jenisPenjualan: _orderType == 'Dine In' ? 'dine-in' : 'takeaway', // Mapping dari state UI
+        nomorFaktur: 'POS-${DateTime.now().millisecondsSinceEpoch}',
 
-          totalBiaya: totalFinal,
-          namaPelanggan: 'Pelanggan POS', // Bisa diupdate nanti dengan fitur pilih pelanggan
-          itemPenjualan: itemPenjualanList,
-          tenantID: widget.tenantID,
-          penggunaID: widget.penggunaID,
-          statusPembayaran: 'PAID', // POS selalu lunas
-          sisaTagihan: 0,
-          sesiBookingID: null
+        // [FIX] Field Wajib Baru: jenisPenjualan
+        jenisPenjualan: _orderType == 'Dine In' ? 'dine-in' : 'takeaway',
+
+        totalBiaya: totalFinal,
+
+        // [FIX] Model baru pakai 'pelangganID', bukan 'namaPelanggan'
+        // Jika Backend (Mongoose) fieldnya 'dataPelanggan' (Ref ObjectId),
+        // Maka kirim null atau ID Pelanggan Umum yang valid.
+        // Jangan kirim string "Guest POS" ke field ObjectId!
+        pelangganID: null, // Biarkan null untuk Guest (jika backend membolehkan)
+
+        itemPenjualan: itemPenjualanList,
+        tenantID: widget.tenantID,
+
+        statusPembayaran: 'PAID',
+        sisaTagihan: 0,
+
+        // [FIX] Field penggunaID tidak ada di Model Penjualan Flutter
+        // Backend mungkin ambil dari token, atau jika perlu,
+        // tambahkan field penggunaID di model Penjualan Flutter dulu.
+        // Untuk sekarang hapus dulu agar tidak error undefined parameter.
+        // penggunaID: widget.penggunaID,
       );
 
-      if (kDebugMode) print('[Debug] PosScreen: Data Penjualan siap kirim: ${jsonEncode(newPenjualan.toJson())}');
+      if (kDebugMode) print('[Debug] PosScreen: Mengirim Data Penjualan...');
 
-      // 2. Simpan Penjualan ke backend
-      if (kDebugMode) print('[Debug] PosScreen: Langkah 2/3: Mengirim data Penjualan ke API...');
+      // --- 4. KIRIM KE BACKEND ---
       await _accountingService.createPenjualan(newPenjualan);
-      if (kDebugMode) print('[Debug] PosScreen: LANGKAH 2 SUKSES. Penjualan berhasil disimpan.');
 
-
-      // 3. Update Stok Produk (LOGIKA DELETE-JIKA-HABIS)
-      if (kDebugMode) print('[Debug] PosScreen: Langkah 3/3: Memulai update/delete stok produk...');
-      List<Future<void>> updateOrDeleteFutures = [];
+      // --- 5. UPDATE STOK PRODUK ---
+      // (Backend tidak otomatis potong stok dari API Penjualan, jadi kita update manual)
+      List<Future<void>> updateStokFutures = [];
 
       for (var cartItem in _cart) {
         final produkAsli = _masterProdukList.firstWhere((p) => p.id == cartItem.produk.id);
-        final stokBaru = (produkAsli.stok ?? 0) - cartItem.quantity;
+        final int stokBaru = (produkAsli.stok ?? 0) - cartItem.quantity;
 
-        // --- LOGIKA BARU: DELETE ATAU UPDATE ---
-        if (stokBaru <= 0) {
-          // STOK HABIS -> HAPUS PRODUK
-          if (kDebugMode) {
-            print('[Debug] PosScreen: Stok ${produkAsli.namaProduk} habis (<= 0). Menjalankan DELETE...');
-            print('[Debug] PosScreen: Mengirim DELETE /api/produk/${produkAsli.id}');
-          }
-          updateOrDeleteFutures.add(_inventoryService.deleteProduk(produkAsli.id!));
+        // Pastikan stok tidak negatif
+        final int stokFinal = stokBaru < 0 ? 0 : stokBaru;
 
-        } else {
-          // STOK MASIH ADA -> UPDATE PRODUK
-          if (kDebugMode) print('[Debug] PosScreen: Stok ${produkAsli.namaProduk} masih ada ($stokBaru). Menjalankan UPDATE...');
+        // Clone objek produk & update stok
+        final Map<String, dynamic> produkJson = produkAsli.toJson();
+        produkJson['stok'] = stokFinal;
 
-          final Map<String, dynamic> produkUpdateJson = produkAsli.toJson();
-          produkUpdateJson['stok'] = stokBaru;
-          if (produkUpdateJson['tenantID'] == null) {
-            produkUpdateJson['tenantID'] = widget.tenantID;
-          }
-          final Produk produkUpdate = Produk.fromJson(produkUpdateJson);
-
-          if (kDebugMode) print('[Debug] PosScreen: Body PUT: ${jsonEncode(produkUpdate.toJson())}');
-          updateOrDeleteFutures.add(_inventoryService.updateProduk(produkUpdate));
+        // Pastikan tenantID terisi untuk validasi backend
+        if (produkJson['tenantID'] == null) {
+          produkJson['tenantID'] = widget.tenantID;
         }
-        // --- AKHIR LOGIKA BARU ---
+
+        final Produk produkUpdate = Produk.fromJson(produkJson);
+        updateStokFutures.add(_inventoryService.updateProduk(produkUpdate));
       }
 
-      await Future.wait(updateOrDeleteFutures);
-      if (kDebugMode) print('[Debug] PosScreen: LANGKAH 3 SUKSES. Update/delete stok selesai.');
+      await Future.wait(updateStokFutures);
+      if (kDebugMode) print('[Debug] PosScreen: Stok berhasil diupdate.');
 
-      // 4. Selesai & Bersihkan UI
+      // --- 6. BERSIHKAN CART & REFRESH ---
       if (mounted) {
-
-
         setState(() {
           _cart.clear();
           _calculateTotal();
         });
-
-        if (kDebugMode) print('[Debug] PosScreen: Memuat ulang semua dependensi...');
-        _loadDataFuture = _loadDependencies(); // Muat ulang data
+        _loadDataFuture = _loadDependencies(); // Reload data terbaru
       }
 
     } catch (e) {
       if (kDebugMode) print('[Debug] PosScreen: GAGAL checkout: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan transaksi: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red),
         );
       }
     } finally {
-      if (kDebugMode) print('[Debug] PosScreen: Proses checkout selesai (finally block).');
       setState(() => _isProcessingCheckout = false);
       setModalState?.call(() {});
     }
   }
+
   // --- FUNGSI UNTUK MEMBUKA KERANJANG DI HP ---
   void _openCartSheet() {
     if (kDebugMode) print('[Debug] PosScreen: Membuka keranjang di bottom sheet.');

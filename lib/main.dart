@@ -182,16 +182,26 @@ class MyApp extends StatelessWidget {
       onGenerateRoute: (settings) {
         if (kDebugMode) print('[Debug] MainRouter: Navigasi ke ${settings.name}');
 
-        // --- Rute yang BUTUH argumen ---
         final args = settings.arguments;
 
-        // 1. Handle Arguments Berbasis Kelas (Class-Based)
+        // ============================================================
+        // 1. HANDLE ARGUMENTS BERBASIS KELAS (OBJECT)
+        // ============================================================
+
+        // Handle User Dashboard
         if (settings.name == '/user_dashboard' && args is UserDashboardArguments) {
           return MaterialPageRoute(builder: (context) => UserDashboardScreen(args: args));
         }
+
+        // [TAMBAHAN BARU] Handle Booking Dashboard agar Sidebar berfungsi
+        if (settings.name == '/booking_list' && args is BookingDashboardArguments) {
+          return MaterialPageRoute(builder: (context) => BookingDashboardScreen(args: args));
+        }
+
         if (settings.name == '/create_tenant' && args is CreateTenantArguments) {
           return MaterialPageRoute(builder: (context) => CreateTenantScreen(args: args));
         }
+
         if (settings.name == '/create_owner' && args is CreateOwnerArguments) {
           return PageRouteBuilder(
             pageBuilder: (_, __, ___) => CreateOwnerScreen(args: args, isNewTenantSetup: true),
@@ -199,8 +209,9 @@ class MyApp extends StatelessWidget {
           );
         }
 
-
-        // 2. Handle Arguments Berbasis Map (Generic Map)
+        // ============================================================
+        // 2. HANDLE ARGUMENTS BERBASIS MAP (Hanya untuk ID)
+        // ============================================================
         Map<String, dynamic>? argMap;
         if (args is Map) {
           try {
@@ -214,39 +225,26 @@ class MyApp extends StatelessWidget {
           final tenantID = argMap['tenantID']?.toString();
           final penggunaID = argMap['penggunaID']?.toString();
 
-          // Validasi Tenant ID (Wajib untuk semua screen di bawah)
-          if (tenantID == null) {
-            if (kDebugMode) print('[Debug] MainRouter: ERROR! tenantID null.');
-            return _errorRoute();
-          }
-
-
+          if (tenantID == null) return _errorRoute();
 
           switch (settings.name) {
-          // --- Inventori (Hanya butuh tenantID) ---
+          // --- Inventori ---
             case '/bahan_baku_list':
               return MaterialPageRoute(builder: (_) => BahanBakuListScreen(tenantID: tenantID));
             case '/kategori_list':
               return MaterialPageRoute(builder: (_) => KategoriListScreen(tenantID: tenantID));
             case '/produk_list':
               return MaterialPageRoute(builder: (_) => ProdukListScreen(tenantID: tenantID));
-          // --- Booking ---
-            case '/booking_list':
-              return MaterialPageRoute(
-                  builder: (_) => BookingDashboardScreen(
-                      tenantID: tenantID!, // [PERBAIKAN] Tambahkan ! di sini
-                      penggunaID: penggunaID! // [PERBAIKAN] Tambahkan ! di sini
-                  )
-              );
-          // --- Akuntansi & POS (Butuh tenantID & penggunaID) ---
+
+          // [PENTING] CASE '/booking_list' DIHAPUS DARI SINI
+          // Karena sekarang sudah ditangani di bagian Class Object di atas.
+
+          // --- Akuntansi & POS ---
             case '/akun_kas_list':
             case '/penjualan_list':
             case '/pembelian_list':
             case '/pos':
-              if (penggunaID == null) {
-                if (kDebugMode) print('[Debug] MainRouter: ERROR! penggunaID null untuk rute ${settings.name}');
-                return _errorRoute();
-              }
+              if (penggunaID == null) return _errorRoute();
 
               if (settings.name == '/akun_kas_list') {
                 return MaterialPageRoute(builder: (_) => AkunKasListScreen(tenantID: tenantID, penggunaID: penggunaID));
@@ -264,8 +262,6 @@ class MyApp extends StatelessWidget {
           }
         }
 
-        // Jika tidak ada rute yang cocok
-        if (kDebugMode) print('[Debug] MainRouter: Rute tidak ditemukan: ${settings.name}');
         return _errorRoute();
       },
     );

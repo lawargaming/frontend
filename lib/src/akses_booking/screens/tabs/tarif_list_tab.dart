@@ -104,8 +104,11 @@ class _TarifListTabState extends State<TarifListTab> {
     final isEdit = tarif != null;
     final nameCtrl = TextEditingController(text: tarif?.namaTarif);
     final hargaCtrl = TextEditingController(text: tarif?.harga.toString() ?? '0');
-    final durasiCtrl = TextEditingController(text: tarif?.durasiMinimum ?? '1 Jam');
+    final durasiCtrl = TextEditingController(text: tarif?.durasiMinimum.toString() ?? '1'); // Fix to string
     String basis = tarif?.basisPerhitungan ?? 'per jam';
+
+    // [UPDATE] Ambil item pertama dari list jika ada (untuk dropdown single sementara)
+    // Jika nanti butuh multi-select, UI harus diubah jadi CheckboxList
     String? selectedTipeAsetId;
     if (tarif != null && tarif.tipeAsetID != null && tarif.tipeAsetID!.isNotEmpty) {
       selectedTipeAsetId = tarif.tipeAsetID!.first;
@@ -285,7 +288,7 @@ class _TarifListTabState extends State<TarifListTab> {
                                             namaTarif: nameCtrl.text,
                                             basisPerhitungan: basis,
                                             harga: double.tryParse(hargaCtrl.text) ?? 0,
-                                            durasiMinimum: durasiCtrl.text,
+                                            durasiMinimum: int.tryParse(durasiCtrl.text) ?? 1,
                                             tenantID: widget.tenantID,
                                             tipeAsetID: selectedTipeAsetId != null ? [selectedTipeAsetId!] : []
                                         );
