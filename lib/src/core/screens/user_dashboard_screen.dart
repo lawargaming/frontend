@@ -1,10 +1,10 @@
-import 'dart:ui'; // Untuk ImageFilter
+import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart'; // Untuk HapticFeedback
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-// --- IMPORTS (Sesuaikan dengan path project Anda) ---
+// --- IMPORTS ---
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
 import 'package:produk_coba_coba/src/core/models/pengguna.dart';
@@ -13,6 +13,9 @@ import 'package:produk_coba_coba/src/core/screens/device_history_screen.dart';
 import 'package:produk_coba_coba/services/auth_service.dart';
 import 'package:produk_coba_coba/src/inventori/screens/inventory_hub_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/pengguna_list_screen.dart';
+
+// --- IMPORT MASTER SIDEBAR ---
+import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.dart';
 
 // =============================================================================
 // 1. DATA TRANSFER OBJECT & CONSTANTS
@@ -34,7 +37,7 @@ class DashboardConfig {
   static const double desktopBreakpoint = 1200.0;
   static const double sidebarWidth = 270.0;
   static const Duration animationDuration = Duration(milliseconds: 350);
-  static const Curve animationCurve = Curves.easeInOutCubicEmphasized; // Material 3 Standard
+  static const Curve animationCurve = Curves.easeInOutCubicEmphasized;
 }
 
 // =============================================================================
@@ -54,21 +57,19 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
   // UI State
   bool _isSidebarOpen = true;
   final ScrollController _scrollController = ScrollController();
-
-  // [FIX]: GlobalKey untuk mengakses Scaffold State tanpa error context
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   // --- BUSINESS LOGIC ---
 
+  // Helper untuk pengecekan akses di Body (Sidebar sudah punya logic sendiri)
   bool _hasAccess(String permissionName) {
-    // Optimization: Cache role check logic if complex
     final String role = widget.args.pengguna.role.toLowerCase();
     if (role.contains('owner') || role.contains('admin')) return true;
     return widget.args.pengguna.permissions.contains(permissionName);
   }
 
   Future<void> _handleLogout() async {
-    HapticFeedback.lightImpact(); // UX Polish
+    HapticFeedback.lightImpact();
     final bool? confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -93,30 +94,65 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
     }
   }
 
-  void _navigateTo(String routeName, {bool direct = false, Widget? screen}) {
-    HapticFeedback.selectionClick(); // UX Polish
+  // Centralized Navigation Handler
+  void _navigateTo(String routeName) {
+    HapticFeedback.selectionClick();
     final isMobile = MediaQuery.of(context).size.width < DashboardConfig.tabletBreakpoint;
 
-    // [FIX]: Gunakan _scaffoldKey untuk mengecek drawer, bukan Scaffold.of(context)
     if (isMobile) {
-      // Cek apakah drawer terbuka menggunakan Key
       if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
-        Navigator.pop(context); // Tutup drawer (karena drawer adalah modal route)
+        Navigator.pop(context);
       }
     }
 
-    if (direct && screen != null) {
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
-    } else if (routeName == '/booking_list') {
-      Navigator.of(context).pushNamed(
-        routeName,
-        arguments: BookingDashboardArguments(
-          profile: widget.args.profile,
-          tenant: widget.args.tenant,
-          pengguna: widget.args.pengguna,
-        ),
+    // A. HANDLING DIRECT WIDGET PUSH (SPECIAL ROUTES)
+    // MasterSidebar mengirim string ID, kita translate ke Widget push di sini
+    if (routeName == '/inventaris_hub') {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => InventoryHubScreen(tenantID: widget.args.tenant.id)
+      ));
+      return;
+    }
+
+    if (routeName == '/staff_list') {
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => PenggunaListScreen(
+              tenantID: widget.args.tenant.id,
+              profile: widget.args.profile,
+              tenant: widget.args.tenant
+          )
+      ));
+      return;
+    }
+
+    // B. HANDLING NAMED ROUTES WITH ARGUMENTS
+    if (routeName == '/booking_list' || routeName == '/pengeluaran' || routeName == '/user_dashboard') {
+      if (routeName == '/user_dashboard') {
+        // Sudah di dashboard, tidak perlu navigasi (atau bisa scroll to top)
+        return;
+      }
+
+      final dashboardArgs = UserDashboardArguments(
+        profile: widget.args.profile,
+        tenant: widget.args.tenant,
+        pengguna: widget.args.pengguna,
       );
-    } else {
+
+      Object? argsToSend;
+      if (routeName == '/booking_list') {
+        argsToSend = BookingDashboardArguments(
+            profile: widget.args.profile,
+            tenant: widget.args.tenant,
+            pengguna: widget.args.pengguna
+        );
+      } else {
+        argsToSend = dashboardArgs;
+      }
+
+      Navigator.of(context).pushNamed(routeName, arguments: argsToSend);
+    }
+    // C. GENERIC ROUTES (ID ONLY)
+    else {
       Navigator.of(context).pushNamed(
         routeName,
         arguments: {'tenantID': widget.args.tenant.id, 'penggunaID': widget.args.pengguna.id},
@@ -125,8 +161,7 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
   }
 
   void _showFeatureUnderConstruction(String featureName) {
-    HapticFeedback.mediumImpact(); // UX Polish
-    // Tutup drawer jika di mobile sebelum menampilkan dialog
+    HapticFeedback.mediumImpact();
     if (MediaQuery.of(context).size.width < DashboardConfig.tabletBreakpoint) {
       if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
         Navigator.pop(context);
@@ -156,7 +191,6 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Set System UI overlay for immersive feel
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
@@ -166,26 +200,24 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
       builder: (context, constraints) {
         final isLargeScreen = constraints.maxWidth >= DashboardConfig.tabletBreakpoint;
 
-        // Memoize Sidebar content
-        final sidebar = _SidebarContent(
-          args: widget.args,
-          hasAccess: _hasAccess,
+        // INSTANCE MASTER SIDEBAR
+        final sidebar = MasterSidebar(
+          tenant: widget.args.tenant,
+          pengguna: widget.args.pengguna,
+          activeMenu: SidebarMenu.dashboard, // Enum Type Safety
+          onNavigate: _navigateTo, // Menggunakan handler terpusat
           onLogout: _handleLogout,
-          onNavigate: (r) => _navigateTo(r),
-          onNavigateWidget: (w) => _navigateTo(w.toString(), direct: true, screen: w),
           onComingSoon: _showFeatureUnderConstruction,
-          isCompact: isLargeScreen,
+          isCompact: isLargeScreen, // Mode compact untuk desktop jika diperlukan
         );
 
         if (isLargeScreen) {
           return Scaffold(
-            // [NOTE]: Key tidak wajib di Desktop karena tidak pakai Drawer, tapi aman dipasang
             key: _scaffoldKey,
             backgroundColor: const Color(0xFFF5F6FA),
             body: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Animated Sidebar for Desktop/Tablet
                 AnimatedContainer(
                   duration: DashboardConfig.animationDuration,
                   curve: DashboardConfig.animationCurve,
@@ -199,8 +231,6 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
                     ),
                   ),
                 ),
-
-                // Main Content Area
                 Expanded(
                   child: Column(
                     children: [
@@ -230,7 +260,6 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
         } else {
           // Mobile Layout
           return Scaffold(
-            // [FIX]: Pasang GlobalKey di sini untuk Mobile Scaffold
             key: _scaffoldKey,
             backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF8F9FD),
             extendBodyBehindAppBar: true,
@@ -888,7 +917,7 @@ class _SidebarContent extends StatelessWidget {
                     _buildMenuSection("Modul Keuangan", [
                       if (hasAccess('lihat-akun-kas')) _MenuItem(icon: Icons.account_balance_wallet_outlined, label: "Keuangan", onTap: () => onNavigate('/akun_kas_list')),
                       if (hasAccess('lihat-penjualan')) _MenuItem(icon: Icons.receipt_long_rounded, label: "Penjualan", onTap: () => onNavigate('/penjualan_list')),
-                      if (hasAccess('lihat-pembelian')) _MenuItem(icon: Icons.money_off_rounded, label: "Pengeluaran", onTap: () => onNavigate('/pembelian_list')),
+                      if (hasAccess('lihat-pembelian')) _MenuItem(icon: Icons.money_off_rounded, label: "Pengeluaran", onTap: () => onNavigate('/pengeluaran')),
                     ]),
 
                   if (hasAccess('lihat-produk'))

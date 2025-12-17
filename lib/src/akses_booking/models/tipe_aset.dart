@@ -1,8 +1,7 @@
 import 'package:json_annotation/json_annotation.dart';
+import 'tarif.dart'; // Import Tarif agar bisa diparsing
 
-part 'tipe_aset.g.dart';
 
-// Helper untuk menangani ID yang bisa berupa String atau Object (jika populated)
 String? _fieldFromJsonNullable(dynamic jsonValue) {
   if (jsonValue == null) return null;
   if (jsonValue is String) return jsonValue;
@@ -10,30 +9,68 @@ String? _fieldFromJsonNullable(dynamic jsonValue) {
   return null;
 }
 
-@JsonSerializable()
+@JsonSerializable(explicitToJson: true)
 class TipeAset {
-  @JsonKey(name: '_id')
-  String? id;
-
+  final String? id;
+  final String tenantID;
   final String namaTipeAset;
   final String? deskripsi;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
-  final String? tenantID;
-
-  // Di backend: tipeAsetID referensi ke koleksi 'Tarif' (Many-to-Many logic)
-  // Kita simpan sebagai List<String> ID-nya saja untuk simplified model
-  @JsonKey(defaultValue: [])
-  final List<String>? tipeAsetID;
+  final List<Tarif> listTarif;
 
   TipeAset({
     this.id,
+    required this.tenantID,
     required this.namaTipeAset,
     this.deskripsi,
-    this.tenantID,
-    this.tipeAsetID,
+    this.listTarif = const [],
   });
 
-  factory TipeAset.fromJson(Map<String, dynamic> json) => _$TipeAsetFromJson(json);
-  Map<String, dynamic> toJson() => _$TipeAsetToJson(this);
+  // Factory Manual yang "Tahan Banting"
+  factory TipeAset.fromJson(Map<String, dynamic> json) {
+
+    // Helper: Parsing ID (bisa string "123" atau object {"_id": "123"})
+    String parseId(dynamic val) {
+      if (val is String) return val;
+      if (val is Map && val['_id'] != null) return val['_id'].toString();
+      return '';
+    }
+
+    // Parsing List Tarif dengan Error Handling per Item
+    List<Tarif> parsedTarif = [];
+    if (json['listTarif'] != null && json['listTarif'] is List) {
+      for (var item in json['listTarif']) {
+        try {
+          if (item is Map<String, dynamic>) {
+            parsedTarif.add(Tarif.fromJson(item));
+          }
+        } catch (e) {
+          print("⚠️ Skip tarif error di TipeAset: $e");
+        }
+      }
+    }
+
+    return TipeAset(
+      // MongoDB pakai _id, Flutter pakai id. Kita handle keduanya.
+      id: json['_id'] ?? json['id'],
+
+      // Handle TenantID yang mungkin dipopulate backend
+      tenantID: parseId(json['tenantID']),
+
+      namaTipeAset: json['namaTipeAset'] ?? 'Tanpa Nama',
+      deskripsi: json['deskripsi'],
+      listTarif: parsedTarif,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      if (id != null) '_id': id,
+      'tenantID': tenantID,
+      'namaTipeAset': namaTipeAset,
+      'deskripsi': deskripsi,
+      // Saat kirim balik ke server, biasanya listTarif tidak perlu dikirim (read-only)
+      // tapi jika perlu, bisa di-uncomment:
+      // 'listTarif': listTarif.map((e) => e.toJson()).toList(),
+    };
+  }
 }

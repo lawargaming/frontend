@@ -15,9 +15,9 @@ class CoreService extends BaseApiService {
   static const String _pathTenant = "/api/tenant";
   static const String _pathPengguna = "/api/pengguna";
   static const String _pathPosisi = "/api/posisi";
-  static const String _pathRole = "/api/roles";
-  static const String _pathPermissions = "/api/permissions";
-  static const String _pathRolePermissions = "/api/rolepermissions";
+  static const String _pathRole = "/api/role";
+  static const String _pathPermissions = "/api/permission";
+  static const String _pathRolePermissions = "/api/rolepermission";
 
   // --- ROLE MANAGEMENT ---
 
@@ -191,11 +191,75 @@ class CoreService extends BaseApiService {
   // --- PERMISSION ---
 
   Future<List<Permission>> getAllPermissions() async {
+    print('\n\n=============================================================');
+    print('🚀 [DEBUG-PERM] START: getAllPermissions()');
+    print('=============================================================\n');
+
+    // ---------------------------------------------------------
+    // STRATEGI 1: Coba Endpoint Utama (/api/permissions)
+    // ---------------------------------------------------------
+    // Karena Anda sudah fix backend 'permissionRoute.js', harusnya ini SUKSES.
     try {
+      print('1️⃣ [DEBUG-PERM] Mencoba Endpoint UTAMA: $_pathPermissions');
       final response = await dio.get(_pathPermissions);
+
+      print('📡 [DEBUG-PERM] Status Code: ${response.statusCode}');
+
       final List rawList = unwrapData(response.data);
-      return rawList.map((e) => Permission.fromJson(e)).toList();
+      print('✅ [DEBUG-PERM] SUKSES! Dapat ${rawList.length} permission dari endpoint utama.');
+
+      if (rawList.isNotEmpty) {
+        return rawList.map((e) => Permission.fromJson(e)).toList();
+      }
     } catch (e) {
+      print('❌ [DEBUG-PERM] Endpoint Utama Gagal (Error 404/500).');
+      print('   -> Lanjut mencoba Strategi 2 (Fallback)...');
+    }
+
+    // ---------------------------------------------------------
+    // STRATEGI 2: Coba Endpoint Grouped (/api/permissions/grouped)
+    // ---------------------------------------------------------
+    print('\n🔄 [DEBUG-PERM] Mencoba Strategi 2: Endpoint Grouped ($_pathPermissions/grouped)...');
+
+    try {
+      final response = await dio.get('$_pathPermissions/grouped');
+
+      print('📡 [DEBUG-PERM] Status Grouped: ${response.statusCode}');
+
+      final List rawGroupedList = unwrapData(response.data);
+      print('📦 [DEBUG-PERM] Berhasil dapat data Grouped. Jumlah Grup: ${rawGroupedList.length}');
+
+      List<Permission> allPermissions = [];
+
+      // Logic "Bongkar" data grouped jadi flat list
+      for (var group in rawGroupedList) {
+        String groupName = group['_id'] ?? 'Umum';
+        List items = group['permissions'] ?? [];
+
+        for (var p in items) {
+          // [FIX ERROR COMPILE DISINI]
+          // Alih-alih panggil Permission(...) manual yang error 'deskripsi',
+          // kita bungkus data jadi Map dan pakai fromJson. Lebih aman.
+
+          final Map<String, dynamic> permissionMap = {
+            '_id': p['_id'],
+            'nama': p['nama'],
+            'grup': groupName, // Inject grup dari parent
+            'deskripsi': p['deskripsi'], // Masukkan deskripsi ke JSON map
+          };
+
+          // fromJson akan otomatis menangani mapping ke variable yang benar
+          // (misal: json['deskripsi'] -> field 'description' atau semacamnya)
+          allPermissions.add(Permission.fromJson(permissionMap));
+        }
+      }
+
+      print('✅ [DEBUG-PERM] TOTAL Permission (Flattened): ${allPermissions.length}');
+      return allPermissions;
+
+    } catch (e) {
+      print('🔥 [DEBUG-PERM] FATAL: Kedua endpoint gagal!');
+      print('   -> Error: $e');
       return [];
     }
   }

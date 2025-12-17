@@ -158,7 +158,6 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
       // 4. Buat Pengguna
       final newPengguna = Pengguna(
-        id: '',
         nama: _namaController.text,
         pin: _pinController.text,
         roleID: roleId,

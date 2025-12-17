@@ -16,6 +16,7 @@ class Aset {
 
   final String namaAset;
 
+  // Helper ini penting karena tipeAsetID bisa berupa String ID atau Object TipeAset (tergantung populate)
   @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tipeAsetID;
 

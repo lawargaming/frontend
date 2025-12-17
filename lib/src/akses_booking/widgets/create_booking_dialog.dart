@@ -1,27 +1,32 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:gap/gap.dart';
+
+// SERVICES
 import 'package:produk_coba_coba/services/booking_service.dart';
 import 'package:produk_coba_coba/services/pelanggan_service.dart';
 import 'package:produk_coba_coba/services/accounting_service.dart';
+
+// MODELS
 import 'package:produk_coba_coba/src/akses_booking/models/aset.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/tarif.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/sesi_booking.dart';
 import 'package:produk_coba_coba/src/modul_pelanggan/models/pelanggan.dart';
-import 'package:produk_coba_coba/src/akuntansi/models/penjualan.dart';
-import 'dart:math';
 
 class CreateBookingDialog extends StatefulWidget {
   final String tenantID;
   final String penggunaID;
   final DateTime initialDate;
+  final SesiBooking? existingBooking;
 
   const CreateBookingDialog({
     super.key,
     required this.tenantID,
     required this.penggunaID,
     required this.initialDate,
+    this.existingBooking,
   });
 
   @override
@@ -29,31 +34,77 @@ class CreateBookingDialog extends StatefulWidget {
 }
 
 class _CreateBookingDialogState extends State<CreateBookingDialog> {
+  // --- CONFIG ---
+  final Color primaryColor = const Color(0xFF1B254B); // Navy Modern
+  final Color accentColor = const Color(0xFF4318FF); // Brand Blue
+  final Color bgField = const Color(0xFFF4F7FE); // Soft Grey input
+
+  // --- SERVICES ---
   final PelangganService _pelangganService = PelangganService();
   final AsetBookingService _bookingService = AsetBookingService();
+  final AccountingService _accountingService = AccountingService();
+
   final _formKey = GlobalKey<FormState>();
 
+  // --- DATA ---
   List<Pelanggan> _pelangganList = [];
   List<Aset> _asetList = [];
   List<Tarif> _tarifList = [];
 
-  String? _selectedPelangganId;
+  // --- STATE FORM ---
+  Pelanggan? _selectedPelanggan;
   String? _selectedAsetId;
   late DateTime _selectedDate;
-  TimeOfDay _selectedTime = TimeOfDay.now();
-  int _durationMinutes = 60;
-  final TextEditingController _notesController = TextEditingController();
+
+  // Waktu
+  TimeOfDay _startTime = const TimeOfDay(hour: 10, minute: 0);
+  TimeOfDay _endTime = const TimeOfDay(hour: 11, minute: 0);
+  int _durationHours = 1;
+
+  // Keuangan
+  final TextEditingController _notesCtrl = TextEditingController();
+  final TextEditingController _discountCtrl = TextEditingController(text: "0");
+  String _paymentStatus = "UNPAID";
+
+  // Kalkulasi
+  double _hourlyRate = 0;
+  double _subtotal = 0;
+  double _discount = 0;
+  double _grandTotal = 0;
 
   bool _isLoadingInit = true;
   bool _isSubmitting = false;
 
+  bool get _isEditMode => widget.existingBooking != null;
+
   @override
   void initState() {
     super.initState();
-    _selectedDate = widget.initialDate;
-    final now = TimeOfDay.now();
-    _selectedTime = TimeOfDay(hour: (now.hour + 1) % 24, minute: 0);
+    _initializeData();
     _loadDependencies();
+  }
+
+  void _initializeData() {
+    if (_isEditMode) {
+      final b = widget.existingBooking!;
+      _selectedDate = b.waktuMulai.toLocal();
+      _startTime = TimeOfDay.fromDateTime(b.waktuMulai.toLocal());
+
+      if (b.waktuSelesai != null) {
+        final diff = b.waktuSelesai!.toLocal().difference(b.waktuMulai.toLocal()).inHours;
+        _durationHours = diff > 0 ? diff : 1;
+      }
+
+      _recalculateEndTime();
+      _selectedAsetId = b.asetID;
+      _paymentStatus = "UNPAID"; // Default, nanti diupdate loadFinancial
+    } else {
+      _selectedDate = widget.initialDate;
+      final now = TimeOfDay.now();
+      _startTime = TimeOfDay(hour: (now.hour + 1) % 24, minute: 0);
+      _durationHours = 1;
+      _recalculateEndTime();
+    }
   }
 
   Future<void> _loadDependencies() async {
@@ -69,6 +120,34 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
           _pelangganList = results[0] as List<Pelanggan>;
           _asetList = results[1] as List<Aset>;
           _tarifList = results[2] as List<Tarif>;
+
+          // Set Selected Pelanggan jika Edit Mode
+          if (_isEditMode && widget.existingBooking?.dataPelanggan != null) {
+            try {
+              _selectedPelanggan = _pelangganList.firstWhere((p) => p.id == widget.existingBooking!.dataPelanggan);
+            } catch (_) {}
+          }
+        });
+
+        if (_isEditMode && widget.existingBooking?.penjualanID != null) {
+          await _loadFinancialData(widget.existingBooking!.penjualanID!);
+        } else {
+          setState(() => _isLoadingInit = false);
+          _calculateBill();
+        }
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isLoadingInit = false);
+    }
+  }
+
+  Future<void> _loadFinancialData(String penjualanID) async {
+    try {
+      final penjualan = await _accountingService.getPenjualanById(penjualanID);
+      if (mounted) {
+        setState(() {
+          _paymentStatus = penjualan.statusPembayaran;
+          _calculateBill();
           _isLoadingInit = false;
         });
       }
@@ -77,334 +156,684 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
     }
   }
 
-  double _calculateTotalCost() {
-    if (_selectedAsetId == null) return 0;
-    final selectedAset = _asetList.firstWhere((a) => a.id == _selectedAsetId);
-    final tipeAsetID = selectedAset.tipeAsetID;
-    if (tipeAsetID == null) return 0;
+  // --- LOGIC ---
 
-    Tarif? matchedTarif;
-    try {
-      matchedTarif = _tarifList.firstWhere((t) =>
-      t.tipeAsetID != null && t.tipeAsetID!.contains(tipeAsetID)
-      );
-    } catch (_) {}
-
-    if (matchedTarif == null) return 0;
-    final double pricePerHour = matchedTarif.harga;
-    final double hours = _durationMinutes / 60.0;
-    return pricePerHour * hours;
+  void _onStartTimeChanged(TimeOfDay newTime) {
+    setState(() {
+      _startTime = TimeOfDay(hour: newTime.hour, minute: 0); // Force hourly rounded
+      _recalculateEndTime();
+      _calculateBill();
+    });
   }
 
-  void _showAddPelanggan() {
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        title: const Text("Tambah Pelanggan"),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameCtrl, decoration: _styleInput("Nama")),
-            const SizedBox(height: 12),
-            TextField(controller: phoneCtrl, decoration: _styleInput("No HP")),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Batal")),
-          ElevatedButton(
-            onPressed: () async {
-              if (nameCtrl.text.isEmpty) return;
-              Navigator.pop(ctx);
-              try {
-                final newPelanggan = await _pelangganService.createPelanggan(Pelanggan(
-                    namaPelanggan: nameCtrl.text,
-                    nomorHp: phoneCtrl.text,
-                    tipePelanggan: 'umum',
-                    tenantID: widget.tenantID
-                ));
-                setState(() {
-                  _pelangganList.add(newPelanggan);
-                  _selectedPelangganId = newPelanggan.id;
-                });
-              } catch (e) {/* Handle Error */}
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.black, foregroundColor: Colors.white),
-            child: const Text("Simpan"),
-          ),
-        ],
-      ),
+  void _onDurationChanged(int hours) {
+    setState(() {
+      _durationHours = hours;
+      _recalculateEndTime();
+      _calculateBill();
+    });
+  }
+
+  void _recalculateEndTime() {
+    int endHour = (_startTime.hour + _durationHours) % 24;
+    _endTime = TimeOfDay(hour: endHour, minute: _startTime.minute);
+  }
+
+  Tarif? _findBestTarif(Aset aset, DateTime bookingTime) {
+    // 1. Filter tipe aset
+    final candidates = _tarifList.where((t) => t.tipeAsetID?.contains(aset.tipeAsetID) ?? false).toList();
+    if (candidates.isEmpty) return null;
+
+    // 2. Filter Hari
+    int currentDay = bookingTime.weekday == 7 ? 0 : bookingTime.weekday; // Backend 0=Minggu
+    final dayValid = candidates.where((t) => t.hariAktif.isEmpty || t.hariAktif.contains(currentDay)).toList();
+
+    // 3. Filter Jam (Simplified Logic)
+    final timeValid = dayValid.where((t) {
+      int startH = int.parse(t.jamMulai.split(":")[0]);
+      int endH = int.parse(t.jamSelesai.split(":")[0]);
+      // Handle lintas hari sederhana
+      if (endH < startH) endH += 24;
+
+      int bookingH = bookingTime.hour;
+      if (bookingH < startH && startH > 12) bookingH += 24; // Adjustment
+
+      return bookingH >= startH && bookingH < endH;
+    }).toList();
+
+    if (timeValid.isEmpty) {
+      // Fallback ke prioritas hari
+      if (dayValid.isNotEmpty) {
+        dayValid.sort((a, b) => b.prioritas.compareTo(a.prioritas));
+        return dayValid.first;
+      }
+      candidates.sort((a, b) => b.prioritas.compareTo(a.prioritas));
+      return candidates.first;
+    }
+
+    timeValid.sort((a, b) => b.prioritas.compareTo(a.prioritas));
+    return timeValid.first;
+  }
+
+  void _calculateBill() {
+    if (_selectedAsetId == null) {
+      _hourlyRate = 0;
+      _subtotal = 0;
+      return;
+    }
+
+    final aset = _asetList.firstWhere((a) => a.id == _selectedAsetId, orElse: () => Aset(namaAset: '', status: '', tenantID: ''));
+    if (aset.id == null) return;
+
+    final bookingTime = DateTime(
+        _selectedDate.year, _selectedDate.month, _selectedDate.day,
+        _startTime.hour, _startTime.minute
     );
+
+    // Cari tarif mock logic (menggunakan findBestTarif sebenarnya lebih akurat saat save)
+    // Disini kita cari estimasi tarif pertama yg cocok
+    Tarif? tarif = _findBestTarif(aset, bookingTime);
+
+    _hourlyRate = tarif?.harga ?? 0;
+
+    // Logic Basis
+    if (tarif?.basisPerhitungan == 'per sesi') {
+      _subtotal = _hourlyRate; // Flat
+    } else {
+      _subtotal = _hourlyRate * _durationHours; // Per jam
+    }
+
+    double inputDisc = double.tryParse(_discountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    _discount = inputDisc;
+    _grandTotal = (_subtotal - _discount).clamp(0, double.infinity);
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (_selectedAsetId == null || _selectedPelangganId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lengkapi data!")));
+    if (_selectedPelanggan == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pilih Pelanggan dulu!")));
+      return;
+    }
+    if (_selectedAsetId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pilih Aset (Meja/Unit) dulu!")));
       return;
     }
 
     setState(() => _isSubmitting = true);
 
     try {
-      // 1. Hitung Estimasi (Hanya untuk Log/UI, Backend hitung ulang)
-      final double estimatedCost = _calculateTotalCost();
-
-      // 2. Siapkan Waktu
-      final startTime = DateTime(
+      final startDateTime = DateTime(
           _selectedDate.year, _selectedDate.month, _selectedDate.day,
-          _selectedTime.hour, _selectedTime.minute
+          _startTime.hour, _startTime.minute
       );
-      final endTime = startTime.add(Duration(minutes: _durationMinutes));
 
-      if (kDebugMode) {
-        print("📝 Submitting Booking...");
-        print("👤 Pelanggan: $_selectedPelangganId");
-        print("🛋️ Aset: $_selectedAsetId");
-        print("⏰ Start: $startTime | End: $endTime");
-      }
+      DateTime endDateTime = DateTime(
+          _selectedDate.year, _selectedDate.month, _selectedDate.day,
+          _endTime.hour, _endTime.minute
+      );
+      if (_endTime.hour < _startTime.hour) endDateTime = endDateTime.add(const Duration(days: 1));
 
-      // 3. Buat Object Booking (Langsung, tanpa bikin Penjualan dulu)
-      final newBooking = SesiBooking(
+      final aset = _asetList.firstWhere((a) => a.id == _selectedAsetId);
+      final tarif = _findBestTarif(aset, startDateTime);
+
+      if (tarif == null) throw Exception("Tidak ada tarif tersedia untuk jam/hari ini.");
+
+      final bookingPayload = SesiBooking(
+        id: widget.existingBooking?.id,
         tenantID: widget.tenantID,
         penggunaID: widget.penggunaID,
-
-        // [PENTING] Backend Wajib Data Pelanggan
-        dataPelanggan: _selectedPelangganId,
-
-        // [PENTING] Mapping ID Aset
+        dataPelanggan: _selectedPelanggan!.id!,
         asetID: _selectedAsetId,
-
-        waktuMulai: startTime,
-        waktuSelesai: endTime, // Backend butuh ini untuk hitung durasi
-
-        // Field opsional (Backend akan hitung ulang, tapi dikirim tidak apa2)
-        durasiMenit: _durationMinutes,
-        totalBiaya: estimatedCost,
+        tarifID: tarif.id,
+        penjualanID: widget.existingBooking?.penjualanID,
+        waktuMulai: startDateTime,
+        waktuSelesai: endDateTime,
         status: 'Aktif',
       );
 
-      // 4. Kirim ke Backend
-      await _bookingService.createBooking(newBooking);
+      if (_isEditMode) {
+        await _bookingService.updateBooking(bookingPayload);
+      } else {
+        await _bookingService.createBooking(bookingPayload);
+      }
 
-      if (mounted) Navigator.pop(context, true); // Sukses & Refresh
+      if (mounted) Navigator.pop(context, true);
 
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Gagal: $e"), backgroundColor: Colors.red)
-        );
-      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal: $e"), backgroundColor: Colors.red));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
-  InputDecoration _styleInput(String hint) {
-    return InputDecoration(
-      labelText: hint, // Label di atas
-      floatingLabelBehavior: FloatingLabelBehavior.auto,
-      filled: true,
-      fillColor: const Color(0xFFF5F5F5),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+  // --- WIDGETS ---
+
+  // 1. Customer Selector (Searchable Modal)
+  void _showPelangganSelector() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.7,
+          minChildSize: 0.5,
+          maxChildSize: 0.9,
+          expand: false,
+          builder: (_, scrollCtrl) {
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: TextField(
+                    decoration: InputDecoration(
+                      hintText: "Cari nama pelanggan...",
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: bgField,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    ),
+                    onChanged: (val) {
+                      // Implement local search filter if needed
+                    },
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    itemCount: _pelangganList.length,
+                    itemBuilder: (ctx, idx) {
+                      final p = _pelangganList[idx];
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: accentColor.withOpacity(0.1),
+                          child: Text(p.namaPelanggan[0], style: TextStyle(color: accentColor, fontWeight: FontWeight.bold)),
+                        ),
+                        title: Text(p.namaPelanggan, style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                        // [FIX]: Menggunakan tipePelanggan karena nomorTelepon tidak ada di Model
+                        subtitle: Text(p.tipePelanggan.toUpperCase(), style: GoogleFonts.poppins(fontSize: 12)),
+                        onTap: () {
+                          setState(() => _selectedPelanggan = p);
+                          Navigator.pop(ctx);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
+  // 2. Main Content
   @override
   Widget build(BuildContext context) {
     if (_isLoadingInit) return const Center(child: CircularProgressIndicator());
 
-    // Responsive Logic
     final size = MediaQuery.of(context).size;
-    final isMobile = size.width < 600;
-    final dialogWidth = isMobile ? size.width * 0.95 : 550.0;
+    final isDesktop = size.width > 800;
 
     return Dialog(
       backgroundColor: Colors.white,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      elevation: 5,
+      insetPadding: EdgeInsets.all(isDesktop ? 40 : 16),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: Container(
-        width: dialogWidth,
-        padding: const EdgeInsets.all(24),
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text("Buat Reservasi", style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold)),
-                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))
-                  ],
-                ),
-                const SizedBox(height: 24),
-
-                // 1. Pelanggan Section
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        isExpanded: true,
-                        value: _selectedPelangganId,
-                        decoration: _styleInput("Pilih Pelanggan"),
-                        items: _pelangganList.map((e) => DropdownMenuItem(
-                            value: e.id,
-                            child: Text(e.namaPelanggan, overflow: TextOverflow.ellipsis)
-                        )).toList(),
-                        onChanged: (val) => setState(() => _selectedPelangganId = val),
-                        validator: (v) => v == null ? "Wajib diisi" : null,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    InkWell(
-                      onTap: _showAddPelanggan,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        height: 56, width: 56,
-                        decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(12)),
-                        child: const Icon(Icons.person_add, color: Colors.white),
-                      ),
-                    )
-                  ],
-                ),
-                const SizedBox(height: 16),
-
-                // 2. Grid Layout untuk Tanggal/Aset/Jam
-                // Menggunakan Wrap atau LayoutBuilder agar responsif
-                isMobile
-                    ? Column(
-                  children: [
-                    _buildDateAssetInputs(),
-                    const SizedBox(height: 16),
-                    _buildTimeDurationInputs(),
-                  ],
-                )
-                    : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: _buildDateAssetInputs()),
-                    const SizedBox(width: 16),
-                    Expanded(child: _buildTimeDurationInputs()),
-                  ],
-                ),
-
-                const SizedBox(height: 16),
-
-                // 3. Catatan
-                TextField(
-                  controller: _notesController,
-                  maxLines: 3,
-                  decoration: _styleInput("Catatan (Opsional)"),
-                ),
-
-                const SizedBox(height: 32),
-
-                // Buttons
-                Row(
-                  children: [
-                    Expanded(
-                      child: SizedBox(
-                        height: 50,
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: Colors.grey[300]!),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            foregroundColor: Colors.black,
-                          ),
-                          child: const Text("Batal"),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: SizedBox(
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: _isSubmitting ? null : _submit,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.black,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          child: _isSubmitting
-                              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                              : const Text("Simpan Reservasi"),
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              ],
+        width: isDesktop ? 1000 : double.infinity,
+        height: isDesktop ? 700 : size.height * 0.9,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(24)),
+        child: isDesktop
+            ? Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // --- KIRI: FORM SCROLLABLE ---
+            Expanded(
+              flex: 3,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: _buildFormSection(), // Aman dari overflow sekarang
+              ),
             ),
-          ),
+
+            // DIVIDER VERTICAL
+            Container(width: 1, color: Colors.grey[200]),
+
+            // --- KANAN: INVOICE & FOOTER ---
+            Expanded(
+              flex: 2,
+              child: _buildInvoiceSection(), // Logic scroll ada di dalam method ini
+            ),
+          ],
+        )
+            : Column(
+          children: [
+            // Header Mobile
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Colors.grey[200]!))),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text("Reservasi Baru", style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16)),
+                  IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))
+                ],
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _buildFormSection(isMobile: true),
+                    const Divider(thickness: 8, color: Color(0xFFF4F7FE)),
+                    _buildInvoiceSection(isMobile: true),
+                  ],
+                ),
+              ),
+            ),
+            // Footer Mobile Sticky
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: const Offset(0, -4))]),
+              child: Row(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text("Total Bayar", style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
+                      Text(NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(_grandTotal),
+                          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: primaryColor)),
+                    ],
+                  ),
+                  const Spacer(),
+                  ElevatedButton(
+                    onPressed: _isSubmitting ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accentColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    child: _isSubmitting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white)) : const Text("Booking"),
+                  )
+                ],
+              ),
+            )
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildDateAssetInputs() {
-    return Column(
-      children: [
-        InkWell(
-          onTap: () async {
-            final d = await showDatePicker(
-                context: context, initialDate: _selectedDate,
-                firstDate: DateTime(2020), lastDate: DateTime(2030)
-            );
-            if (d != null) setState(() => _selectedDate = d);
-          },
-          child: IgnorePointer(
-            child: TextField(
-              controller: TextEditingController(text: DateFormat('dd MMM yyyy').format(_selectedDate)),
-              decoration: _styleInput("Tanggal").copyWith(suffixIcon: const Icon(Icons.calendar_today, size: 18)),
+  // --- SECTION: FORM INPUT (LEFT) ---
+  Widget _buildFormSection({bool isMobile = false}) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!isMobile) ...[
+            Text(_isEditMode ? "Edit Reservasi" : "Buat Reservasi", style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: primaryColor)),
+            Text("Isi detail pelanggan dan aset di bawah", style: GoogleFonts.poppins(color: Colors.grey)),
+            const Gap(32),
+          ],
+
+          // 1. Pelanggan Selection (Custom Mock Input)
+          Text("INFORMASI TAMU", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400], letterSpacing: 1)),
+          const Gap(12),
+          InkWell(
+            onTap: _showPelangganSelector,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: bgField,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.transparent),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: Icon(Icons.person_rounded, color: accentColor, size: 20),
+                  ),
+                  const Gap(12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _selectedPelanggan?.namaPelanggan ?? "Pilih Pelanggan",
+                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: _selectedPelanggan != null ? primaryColor : Colors.grey),
+                        ),
+                        if (_selectedPelanggan != null)
+                          Text(_selectedPelanggan?.tipePelanggan ?? "Umum", style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down_circle_outlined, color: Colors.grey),
+                ],
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          value: _selectedAsetId,
-          decoration: _styleInput("Pilih Aset"),
-          items: _asetList.map((e) => DropdownMenuItem(value: e.id, child: Text(e.namaAset, overflow: TextOverflow.ellipsis))).toList(),
-          onChanged: (val) => setState(() => _selectedAsetId = val),
-          validator: (v) => v == null ? "Wajib" : null,
-        ),
-      ],
+
+          const Gap(24),
+
+          // 2. Asset Grid Selector
+          Text("PILIH ASET / UNIT", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400], letterSpacing: 1)),
+          const Gap(12),
+          SizedBox(
+            height: 140, // Height for Grid
+            child: _asetList.isEmpty
+                ? const Center(child: Text("Tidak ada aset tersedia"))
+                : GridView.builder(
+              scrollDirection: Axis.horizontal,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 1, mainAxisExtent: 120, mainAxisSpacing: 12),
+              itemCount: _asetList.length,
+              itemBuilder: (ctx, idx) {
+                final aset = _asetList[idx];
+                final isSelected = _selectedAsetId == aset.id;
+                return InkWell(
+                  onTap: () {
+                    setState(() { _selectedAsetId = aset.id; _calculateBill(); });
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isSelected ? accentColor.withOpacity(0.05) : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                          color: isSelected ? accentColor : Colors.grey[200]!,
+                          width: isSelected ? 2 : 1
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.table_restaurant_rounded, // Ganti sesuai tipe aset nanti
+                          color: isSelected ? accentColor : Colors.grey,
+                          size: 28,
+                        ),
+                        const Gap(8),
+                        Text(
+                          aset.namaAset,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                              color: isSelected ? accentColor : Colors.black87
+                          ),
+                        ),
+                        const Gap(4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: Colors.green[50], borderRadius: BorderRadius.circular(4)),
+                          child: Text(aset.status.toUpperCase(), style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.green)),
+                        )
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          const Gap(24),
+
+          // 3. Time & Duration
+          Text("WAKTU & DURASI", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400], letterSpacing: 1)),
+          const Gap(12),
+
+          Row(
+            children: [
+              // Start Time Picker
+              Expanded(
+                flex: 4,
+                child: InkWell(
+                  onTap: () async {
+                    final t = await showTimePicker(
+                        context: context,
+                        initialTime: _startTime,
+                        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!)
+                    );
+                    if (t != null) _onStartTimeChanged(t);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                        color: Colors.white,
+                        border: Border.all(color: Colors.grey[300]!),
+                        borderRadius: BorderRadius.circular(12)
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text("Mulai Jam", style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
+                        Row(
+                          children: [
+                            Text(
+                              "${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}",
+                              style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor),
+                            ),
+                            const Spacer(),
+                            const Icon(Icons.access_time_filled, size: 20, color: Colors.grey),
+                          ],
+                        )
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Gap(12),
+              const Icon(Icons.arrow_forward_rounded, color: Colors.grey),
+              const Gap(12),
+              // End Time Display (Read Only)
+              Expanded(
+                flex: 4,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                      color: bgField,
+                      borderRadius: BorderRadius.circular(12)
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("Selesai (Otomatis)", style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
+                      Row(
+                        children: [
+                          Text(
+                            "${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}",
+                            style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey[700]),
+                          ),
+                        ],
+                      )
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const Gap(16),
+          // Duration Chips
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: 6,
+              separatorBuilder: (_, __) => const Gap(8),
+              itemBuilder: (ctx, idx) {
+                int hours = idx + 1;
+                bool isSel = _durationHours == hours;
+                return ChoiceChip(
+                  label: Text("$hours Jam", style: GoogleFonts.poppins(fontSize: 12, color: isSel ? Colors.white : Colors.black87)),
+                  selected: isSel,
+                  selectedColor: primaryColor,
+                  backgroundColor: Colors.white,
+                  onSelected: (val) => _onDurationChanged(hours),
+                );
+              },
+            ),
+          ),
+
+          const Gap(24),
+          TextField(
+            controller: _notesCtrl,
+            decoration: InputDecoration(
+                filled: true, fillColor: bgField,
+                hintText: "Catatan khusus (Opsional)...",
+                prefixIcon: const Icon(Icons.notes_rounded, color: Colors.grey),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)
+            ),
+          )
+        ],
+      ),
     );
   }
 
-  Widget _buildTimeDurationInputs() {
-    return Column(
+  // --- SECTION: INVOICE (RIGHT) ---
+  Widget _buildInvoiceSection({bool isMobile = false}) {
+    final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+
+    // Kita ekstrak kontennya agar bisa dipakai kondisional
+    Widget invoiceContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        InkWell(
-          onTap: () async {
-            final t = await showTimePicker(context: context, initialTime: _selectedTime);
-            if (t != null) setState(() => _selectedTime = t);
-          },
-          child: IgnorePointer(
-            child: TextField(
-              controller: TextEditingController(text: _selectedTime.format(context)),
-              decoration: _styleInput("Jam Mulai").copyWith(suffixIcon: const Icon(Icons.access_time, size: 18)),
-            ),
+        // Invoice Card
+        Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))]
+          ),
+          child: Column(
+            children: [
+              _buildBillRow("Tarif per Jam", currency.format(_hourlyRate)),
+              const Gap(8),
+              _buildBillRow("Durasi", "$_durationHours Jam"),
+              const Divider(height: 24, color: Colors.grey),
+              _buildBillRow("Subtotal", currency.format(_subtotal), isBold: true),
+            ],
           ),
         ),
-        const SizedBox(height: 16),
-        DropdownButtonFormField<int>(
-          value: _durationMinutes,
-          decoration: _styleInput("Durasi"),
-          items: [60, 90, 120, 180, 240, 300].map((e) => DropdownMenuItem(value: e, child: Text("$e Menit"))).toList(),
-          onChanged: (val) => setState(() => _durationMinutes = val!),
-        ),
+
+        const Gap(24),
+
+        // Config Tambahan (Diskon & Status)
+        if (_isEditMode) ...[
+          Text("PEMBAYARAN", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400])),
+          const Gap(12),
+          TextField(
+            controller: _discountCtrl,
+            keyboardType: TextInputType.number,
+            onChanged: (v) => setState(() => _calculateBill()),
+            decoration: InputDecoration(
+                labelText: "Diskon (Rp)",
+                filled: true, fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))
+            ),
+          ),
+          const Gap(12),
+          DropdownButtonFormField<String>(
+            value: _paymentStatus,
+            decoration: InputDecoration(filled: true, fillColor: Colors.white, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+            items: ["UNPAID", "PAID"].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+            onChanged: (val) => setState(() => _paymentStatus = val!),
+          ),
+          const Gap(24),
+        ],
+      ],
+    );
+
+    return Container(
+      color: isMobile ? Colors.white : const Color(0xFFFAFBFF),
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // HEADER (Desktop Only: Judul + Tombol Close)
+          if (!isMobile) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                    "Rincian Biaya",
+                    style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor)
+                ),
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: Colors.grey),
+                  tooltip: "Tutup Dialog",
+                ),
+              ],
+            ),
+            const Gap(24),
+          ],
+
+          // [FIX] LOGIC SCROLLING ADAPTIF
+          // Mobile: Langsung render konten (Scroll ditangani Parent)
+          // Desktop: Bungkus Expanded + ScrollView (Scroll independen kolom kanan)
+          if (isMobile)
+            invoiceContent
+          else
+            Expanded(
+              child: SingleChildScrollView(
+                child: invoiceContent,
+              ),
+            ),
+
+          // FOOTER BUTTON (Desktop Only - Sticky at Bottom)
+          if (!isMobile)
+            Container(
+              margin: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(color: primaryColor, borderRadius: BorderRadius.circular(16)),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("Total Tagihan", style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12)),
+                      Text(currency.format(_grandTotal), style: GoogleFonts.poppins(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  ElevatedButton(
+                    onPressed: _isSubmitting ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.white,
+                        foregroundColor: primaryColor,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16)
+                    ),
+                    child: _isSubmitting ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator()) : const Text("BOOKING", style: TextStyle(fontWeight: FontWeight.bold)),
+                  )
+                ],
+              ),
+            )
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBillRow(String label, String value, {bool isBold = false}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: GoogleFonts.poppins(color: Colors.grey[600], fontSize: 14)),
+        Text(value, style: GoogleFonts.poppins(color: primaryColor, fontWeight: isBold ? FontWeight.bold : FontWeight.w500, fontSize: 14)),
       ],
     );
   }

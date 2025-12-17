@@ -1,133 +1,122 @@
-// [FILE: lib/services/booking_service.dart]
-
 import 'package:dio/dio.dart';
 import 'package:produk_coba_coba/services/base_api_service.dart';
-import 'package:produk_coba_coba/src/core/errors/exceptions.dart'; // Custom Exception
-import 'package:produk_coba_coba/src/core/utils/logger.dart'; // Logger
+import 'package:produk_coba_coba/src/core/errors/exceptions.dart';
+import 'package:produk_coba_coba/src/core/utils/logger.dart';
 
-// Import Models
+// Import Models Baru
 import 'package:produk_coba_coba/src/akses_booking/models/tipe_aset.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/tarif.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/aset.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/sesi_booking.dart';
 
 class AsetBookingService extends BaseApiService {
-  // Endpoints sesuai server.js
   static const String _pathTipeAset = "/api/tipeaset";
   static const String _pathTarif = "/api/tarif";
   static const String _pathAset = "/api/aset";
   static const String _pathSesiBooking = "/api/sesibooking";
 
-  // --- HELPER: PARSING ERROR DARI BACKEND ---
-  String _parseError(Object e, String defaultMessage) {
-    if (e is DioException) {
-      if (e.response?.data != null) {
-        final data = e.response?.data;
-        // Backend sering kirim { "message": "..." }
-        if (data is Map<String, dynamic> && data.containsKey('message')) {
-          return data['message'];
-        }
-        if (data is String) {
-          return data.length > 100 ? "$defaultMessage (Server Error)" : data;
-        }
-      }
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.receiveTimeout) {
-        return "Koneksi Timeout. Periksa internet atau server.";
-      }
-      return "$defaultMessage. (${e.response?.statusCode ?? '-'})";
-    }
-    return "$defaultMessage: $e";
-  }
+  // Note: _parseError sudah tidak diperlukan karena BaseApiService.dio.onError
+  // sudah menangani parsing error dari backend secara global.
+  // Kita cukup gunakan try-catch standar.
 
   // ===========================================================================
   // MODULE: TIPE ASET
   // ===========================================================================
 
+  // [FILE: lib/services/booking_service.dart]
+
   Future<List<TipeAset>> getTipeAset(String tenantID) async {
     try {
       final response = await dio.get(_pathTipeAset, queryParameters: {'tenantID': tenantID});
+
+      // Log respon mentah untuk debug
+      // Log.i('BookingService', 'Raw TipeAset: ${response.data}');
+
       final List raw = unwrapData(response.data);
-      return raw.map((e) => TipeAset.fromJson(e)).toList();
+
+      return raw.map((e) {
+        try {
+          return TipeAset.fromJson(e);
+        } catch (parseError) {
+          // Log error spesifik per item jika gagal parsing
+          print("🔥 Gagal parsing item TipeAset: $e\nError: $parseError");
+          rethrow; // Lempar ulang agar masuk ke catch bawah
+        }
+      }).toList();
+
     } catch (e) {
-      throw ServerException('Gagal memuat tipe aset');
+      // Tampilkan error asli di console (JANGAN DITUTUPI)
+      print("❌ CRITICAL ERROR getTipeAset: $e");
+
+      // Tetap lempar ServerException tapi sertakan pesan aslinya
+      throw ServerException('Gagal memuat tipe aset: $e');
     }
   }
 
-  // Helper Create Tipe Aset (dipakai di UI Tarif)
   Future<TipeAset> createTipeAset(TipeAset tipe) async {
     try {
       final response = await dio.post(_pathTipeAset, data: tipe.toJson());
       return TipeAset.fromJson(unwrapData(response.data));
-    } catch (e) {
-      throw ServerException('Gagal buat tipe aset');
+    } on DioException catch (e) {
+      // Error message sudah diproses di BaseApiService, tinggal lempar ulang
+      throw ServerException(e.message ?? 'Gagal membuat tipe aset');
     }
   }
 
   Future<TipeAset> updateTipeAset(TipeAset data) async {
-    if (data.id == null) throw ServerException("ID Tipe Aset tidak valid (null)");
+    if (data.id == null) throw ServerException("ID Tipe Aset null");
     try {
-      final response = await dio.put('$_pathTipeAset/${data.id}', data: data.toJson());
-      final responseData = response.data;
-      if (responseData is Map<String, dynamic> && responseData.containsKey('data')) {
-        return TipeAset.fromJson(responseData['data']);
-      }
+      final response = await dio.put(
+        '$_pathTipeAset/${data.id}',
+        data: data.toJson(),
+        // [FIX] Tambahkan queryParameters tenantID agar backend tidak menolak (400)
+        queryParameters: {'tenantID': data.tenantID},
+      );
       return TipeAset.fromJson(unwrapData(response.data));
     } catch (e) {
-      final msg = _parseError(e, 'Gagal memperbarui Tipe Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal update tipe aset');
     }
   }
 
   Future<void> deleteTipeAset(String id, String tenantID) async {
     try {
-      // Backend pakai req.query -> queryParameters
       await dio.delete('$_pathTipeAset/$id', queryParameters: {'tenantID': tenantID});
     } catch (e) {
-      final msg = _parseError(e, 'Gagal menghapus Tipe Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal menghapus tipe aset');
     }
   }
 
   // ===========================================================================
-  // MODULE: TARIF
+  // MODULE: TARIF (RULES ENGINE)
   // ===========================================================================
 
   Future<List<Tarif>> getTarif(String tenantID) async {
     try {
-      // [UPDATE] Wajib kirim tenantID
       final response = await dio.get(_pathTarif, queryParameters: {'tenantID': tenantID});
       final List raw = unwrapData(response.data);
       return raw.map((e) => Tarif.fromJson(e)).toList();
     } catch (e) {
-      throw ServerException(_parseError(e, 'Gagal memuat tarif'));
+      throw ServerException('Gagal memuat daftar tarif');
     }
   }
 
   Future<Tarif> createTarif(Tarif tarif) async {
+    // Validasi Client-Side Sederhana sebelum kirim (Optional)
+    if (tarif.jamMulai.isEmpty || tarif.jamSelesai.isEmpty) {
+      throw ServerException("Jam operasional tarif wajib diisi (Format HH:mm)");
+    }
+
     try {
-      // [UPDATE] Kirim body lengkap termasuk tenantID
       final response = await dio.post(_pathTarif, data: tarif.toJson());
       return Tarif.fromJson(unwrapData(response.data));
-    } catch (e) {
-      throw ServerException(_parseError(e, 'Gagal buat tarif'));
-    }
-  }
-
-  Future<void> deleteTarif(String id, String tenantID) async {
-    try {
-      // [UPDATE] Wajib kirim tenantID di query saat delete
-      await dio.delete('$_pathTarif/$id', queryParameters: {'tenantID': tenantID});
-    } catch (e) {
-      throw ServerException(_parseError(e, 'Gagal hapus tarif'));
+    } on DioException catch (e) {
+      // Pesan error array dari 'tarifValidator.js' akan muncul rapi di sini
+      throw ServerException(e.message ?? 'Gagal membuat tarif');
     }
   }
 
   Future<Tarif> updateTarif(Tarif tarif) async {
     try {
-      // [UPDATE] Wajib kirim tenantID di query saat update
       final response = await dio.put(
         '$_pathTarif/${tarif.id}',
         data: tarif.toJson(),
@@ -135,7 +124,15 @@ class AsetBookingService extends BaseApiService {
       );
       return Tarif.fromJson(unwrapData(response.data));
     } catch (e) {
-      throw ServerException(_parseError(e, 'Gagal update tarif'));
+      throw ServerException('Gagal update tarif');
+    }
+  }
+
+  Future<void> deleteTarif(String id, String tenantID) async {
+    try {
+      await dio.delete('$_pathTarif/$id', queryParameters: {'tenantID': tenantID});
+    } catch (e) {
+      throw ServerException('Gagal menghapus tarif');
     }
   }
 
@@ -158,81 +155,71 @@ class AsetBookingService extends BaseApiService {
       final response = await dio.post(_pathAset, data: data.toJson());
       return Aset.fromJson(unwrapData(response.data));
     } catch (e) {
-      final msg = _parseError(e, 'Gagal membuat Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal membuat aset');
     }
   }
 
   Future<Aset> updateAset(Aset data) async {
-    if (data.id == null) throw ServerException("ID Aset tidak valid");
     try {
-      final response = await dio.put('$_pathAset/${data.id}', data: data.toJson());
+      // [FIX] Buat salinan Map dan HAPUS tenantID dari body
+      // Backend mewajibkan tenantID di queryParams, tapi MELARANG di body saat update
+      final Map<String, dynamic> payload = data.toJson();
+      payload.remove('tenantID');
+
+      final response = await dio.put(
+          '$_pathAset/${data.id}',
+          data: payload, // Kirim payload yang sudah bersih tanpa tenantID
+          queryParameters: {'tenantID': data.tenantID} // TenantID tetap dikirim di sini (Query Params)
+      );
       return Aset.fromJson(unwrapData(response.data));
     } catch (e) {
-      final msg = _parseError(e, 'Gagal memperbarui Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal update aset');
     }
   }
 
-  Future<void> deleteAset(String id) async {
+  Future<void> deleteAset(String id, String tenantID) async {
     try {
-      // Periksa backend Anda untuk deleteAset. Biasanya konsisten req.query
-      // tapi ada kalanya req.body. Kita gunakan queryParameters (Safe default for GET/DELETE params)
-      // Jika error 400 lagi, ubah ke data: {'tenantID': ...} khusus aset.
-      // Tapi dari pola sebelumnya, sepertinya backend Anda konsisten pakai req.query.
-      await dio.delete('$_pathAset/$id');
+      await dio.delete('$_pathAset/$id', queryParameters: {'tenantID': tenantID});
     } catch (e) {
-      final msg = _parseError(e, 'Gagal menghapus Aset');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal hapus aset');
     }
   }
 
   // ===========================================================================
-  // MODULE: SESI BOOKING
+  // MODULE: SESI BOOKING (CORE TRANSACTION)
   // ===========================================================================
 
   Future<List<SesiBooking>> getBooking(String tenantID) async {
     try {
-      final response = await dio.get(
-          _pathSesiBooking,
-          queryParameters: {'tenantID': tenantID}
-      );
-
+      final response = await dio.get(_pathSesiBooking, queryParameters: {'tenantID': tenantID});
       final List rawList = unwrapData(response.data);
       return rawList.map((json) => SesiBooking.fromJson(json)).toList();
     } catch (e) {
-      if (e is DioException && e.response?.statusCode == 404) {
-        return [];
-      }
-      final msg = _parseError(e, 'Gagal memuat Booking');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      // Handle empty data gracefully
+      if (e is DioException && e.response?.statusCode == 404) return [];
+      throw ServerException('Gagal memuat data booking');
     }
   }
 
   Future<SesiBooking> createBooking(SesiBooking data) async {
     try {
+      Log.i('BookingService', 'Creating Booking: ${data.waktuMulai} -> ${data.waktuSelesai}');
+
       final response = await dio.post(_pathSesiBooking, data: data.toJson());
+      // Backend otomatis hitung durasi & biaya, lalu kembalikan object lengkap
       return SesiBooking.fromJson(unwrapData(response.data));
-    } catch (e) {
-      final msg = _parseError(e, 'Gagal membuat Booking');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+    } on DioException catch (e) {
+      // Error seperti "Jadwal bentrok" atau "Tarif tidak valid" akan muncul disini
+      throw ServerException(e.message ?? 'Gagal membuat booking');
     }
   }
 
   Future<SesiBooking> updateBooking(SesiBooking data) async {
-    if (data.id == null) throw ServerException("ID Booking tidak valid");
     try {
       final response = await dio.put('$_pathSesiBooking/${data.id}', data: data.toJson());
       return SesiBooking.fromJson(unwrapData(response.data));
     } catch (e) {
-      final msg = _parseError(e, 'Gagal memperbarui Booking');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal update booking');
     }
   }
 
@@ -240,9 +227,7 @@ class AsetBookingService extends BaseApiService {
     try {
       await dio.delete('$_pathSesiBooking/$id');
     } catch (e) {
-      final msg = _parseError(e, 'Gagal menghapus Booking');
-      Log.e('BookingService', msg);
-      throw ServerException(msg);
+      throw ServerException('Gagal hapus booking');
     }
   }
 }

@@ -30,7 +30,16 @@ dependencies:
   fluttertoast: ^9.0.0
   http_parser: ^4.1.2
   dio: ^5.9.0
-
+  flutter_riverpod: ^2.6.1
+  gap: ^3.0.1
+  shimmer: ^3.0.0
+  animate_do: ^4.2.0
+  data_table_2: ^2.7.2
+  pdf: ^3.10.8
+  printing: ^5.11.1   # Mencetak & Share PDF
+  csv: ^6.0.0         # Membuat format CSV (Excel)
+  share_plus: ^10.0.0 # Untuk membagikan file CSV ke WA/Email/File Manager
+  path_provider: ^2.1.2 # Untuk simpan file sementara
 
 dev_dependencies:
   flutter_test:

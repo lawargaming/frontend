@@ -24,6 +24,8 @@ import 'package:produk_coba_coba/src/inventori/screens/kategori_list_screen.dart
 import 'package:produk_coba_coba/src/inventori/screens/bahan_baku_list_screen.dart';
 import 'package:produk_coba_coba/src/akuntansi/screens/pos_screen.dart';
 import 'package:produk_coba_coba/src/akses_booking/screens/booking_dashboard_screen.dart';
+import 'package:produk_coba_coba/src/pengeluaran/screens/pengeluaran_screen.dart';
+
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -191,6 +193,21 @@ class MyApp extends StatelessWidget {
         // Handle User Dashboard
         if (settings.name == '/user_dashboard' && args is UserDashboardArguments) {
           return MaterialPageRoute(builder: (context) => UserDashboardScreen(args: args));
+        }
+
+        // B. [FIX] Handle Pengeluaran Screen
+        if (settings.name == '/pengeluaran') {
+          // Cek apakah argumen sesuai tipe UserDashboardArguments
+          if (args is UserDashboardArguments) {
+            return MaterialPageRoute(builder: (context) => ExpenseManagementScreen(
+              tenant: args.tenant,
+              pengguna: args.pengguna,
+              profile: args.profile,
+            ));
+          }
+          // [OPTIONAL] Tambahkan fallback jika argumen null/salah agar tidak crash total
+          print("Error: Argumen untuk /pengeluaran bukan UserDashboardArguments. Tipe: ${args.runtimeType}");
+          return _errorRoute();
         }
 
         // [TAMBAHAN BARU] Handle Booking Dashboard agar Sidebar berfungsi

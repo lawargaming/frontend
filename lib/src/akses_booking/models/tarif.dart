@@ -1,65 +1,115 @@
-import 'package:json_annotation/json_annotation.dart';
-
-part 'tarif.g.dart';
-
-// --- HELPER 1: Parsing List ID (Handle String/Object) ---
-List<String> _listIdsFromJson(dynamic json) {
-  if (json == null) return [];
-  if (json is List) {
-    return json.map((e) {
-      if (e is String) return e;
-      if (e is Map<String, dynamic>) return e['_id'] as String? ?? '';
-      return '';
-    }).where((e) => e.isNotEmpty).toList();
-  }
-  return [];
-}
-
-// --- HELPER 2: Parsing ID Tunggal ---
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
-  return null;
-}
-
-// --- HELPER 3: Parsing Angka Aman ---
-int _toInt(dynamic json) => int.tryParse(json.toString()) ?? 0;
-double _toDouble(dynamic json) => double.tryParse(json.toString()) ?? 0.0;
-
-@JsonSerializable(explicitToJson: true)
 class Tarif {
-  @JsonKey(name: '_id')
-  String? id;
-
+  final String? id;
+  final String tenantID;
   final String namaTarif;
-  final String basisPerhitungan; // "per jam" atau "per sesi"
-
-  @JsonKey(fromJson: _toDouble)
   final double harga;
+  final String basisPerhitungan; // "per jam" atau "per sesi"
+  final int durasiMinimum; // dalam menit
 
-  @JsonKey(fromJson: _toInt)
-  final int durasiMinimum;
+  // Rules Engine Fields
+  final String jamMulai;
+  final String jamSelesai;
+  final List<int> hariAktif; // 0=Minggu, 1=Senin...
+  final int prioritas;
+  final bool isDefault;
 
-  // [UPDATE] Sekarang List<String> karena satu tarif bisa untuk banyak tipe aset
-  @JsonKey(fromJson: _listIdsFromJson)
-  List<String>? tipeAsetID;
+  // List ID Tipe Aset yang terkait
+  final List<String> tipeAsetID;
 
-  @JsonKey(fromJson: _fieldFromJsonNullable)
-  final String? tenantID;
+  // Field Virtual (Untuk UI List - tidak dikirim ke backend)
+  final String? namaTipeAset;
 
   Tarif({
     this.id,
+    required this.tenantID,
     required this.namaTarif,
-    required this.basisPerhitungan,
     required this.harga,
+    required this.basisPerhitungan,
     required this.durasiMinimum,
-    this.tipeAsetID,
-    this.tenantID,
+    this.jamMulai = "00:00",
+    this.jamSelesai = "23:59",
+    this.hariAktif = const [],
+    this.prioritas = 1,
+    this.isDefault = false,
+    this.tipeAsetID = const [],
+    this.namaTipeAset,
   });
 
-  factory Tarif.fromJson(Map<String, dynamic> json) => _$TarifFromJson(json);
-  Map<String, dynamic> toJson() => _$TarifToJson(this);
+  // --- MANUAL FACTORY YANG AMAN (ROBUST) ---
+  factory Tarif.fromJson(Map<String, dynamic> json) {
+
+    // 1. Helper: Parsing ID (bisa string "123" atau object {"_id": "123"})
+    String parseId(dynamic val) {
+      if (val is String) return val;
+      if (val is Map && val['_id'] != null) return val['_id'].toString();
+      return '';
+    }
+
+    // 2. Helper: Parsing List ID Tipe Aset
+    List<String> parseListIds(dynamic val) {
+      if (val == null) return [];
+      if (val is List) {
+        return val.map((e) => parseId(e)).where((id) => id.isNotEmpty).toList();
+      }
+      return [];
+    }
+
+    // 3. Helper: Parsing Hari Aktif
+    List<int> parseHari(dynamic val) {
+      if (val is List) {
+        return val.map((e) => int.tryParse(e.toString()) ?? 0).toList();
+      }
+      return [];
+    }
+
+    // 4. Logic Ekstrak Nama Tipe Aset (dari Populate)
+    String? extractedNama;
+    if (json['tipeAsetID'] is List && (json['tipeAsetID'] as List).isNotEmpty) {
+      final first = (json['tipeAsetID'] as List).first;
+      if (first is Map && first.containsKey('namaTipeAset')) {
+        extractedNama = first['namaTipeAset'];
+      }
+    }
+
+    // 5. KONSTRUKSI OBJECT (Dengan Default Value agar tidak Crash)
+    return Tarif(
+      id: json['_id'] ?? json['id'],
+      tenantID: parseId(json['tenantID']),
+      namaTarif: json['namaTarif'] ?? 'Tanpa Nama', // Default jika null
+
+      // Parse Angka dengan aman
+      harga: double.tryParse(json['harga'].toString()) ?? 0.0,
+      durasiMinimum: int.tryParse(json['durasiMinimum'].toString()) ?? 60,
+
+      // [PENTING] Berikan default value untuk String yang sering null
+      basisPerhitungan: json['basisPerhitungan'] ?? 'per jam',
+      jamMulai: json['jamMulai'] ?? '00:00',
+      jamSelesai: json['jamSelesai'] ?? '23:59',
+
+      hariAktif: parseHari(json['hariAktif']),
+      prioritas: int.tryParse(json['prioritas'].toString()) ?? 1,
+      isDefault: json['isDefault'] == true,
+
+      tipeAsetID: parseListIds(json['tipeAsetID']),
+      namaTipeAset: extractedNama,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      if (id != null) '_id': id,
+      'tenantID': tenantID,
+      'namaTarif': namaTarif,
+      'harga': harga,
+      'basisPerhitungan': basisPerhitungan,
+      'durasiMinimum': durasiMinimum,
+      'jamMulai': jamMulai,
+      'jamSelesai': jamSelesai,
+      'hariAktif': hariAktif,
+      'prioritas': prioritas,
+      'isDefault': isDefault,
+      'tipeAsetID': tipeAsetID,
+      // namaTipeAset tidak dikirim ke backend
+    };
+  }
 }
