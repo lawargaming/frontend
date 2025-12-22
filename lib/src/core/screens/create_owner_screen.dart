@@ -1,4 +1,4 @@
-// [HARAP TIMPA SELURUH FILE create_owner_screen.dart]
+// [TIMPA FILE: lib/src/core/screens/create_owner_screen.dart]
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -9,6 +9,7 @@ import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
 import 'package:produk_coba_coba/src/core/models/permission.dart';
 import 'package:produk_coba_coba/services/core_service.dart';
+import 'package:produk_coba_coba/src/core/utils/logger.dart';
 import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
 
 import 'package:flutter_animate/flutter_animate.dart';
@@ -23,8 +24,6 @@ class CreateOwnerArguments {
 
 class CreateOwnerScreen extends StatefulWidget {
   final CreateOwnerArguments args;
-  // Jika true = Mode Owner (Full Akses, Read Only Permissions)
-  // Jika false = Mode Staff (Custom Akses)
   final bool isNewTenantSetup;
 
   const CreateOwnerScreen({
@@ -62,7 +61,6 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
     super.initState();
     _loadInitialData();
 
-    // Setup Default Teks
     if (widget.isNewTenantSetup) {
       _roleNameController.text = "Owner";
       _namaPosisiController.text = "Pemilik Toko";
@@ -81,20 +79,18 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
         grouped[p.grup]!.add(p);
       }
 
-      setState(() {
-        _allPermissions = permissions;
-        _groupedPermissions = grouped;
-
-        // LOGIKA KHUSUS OWNER:
-        // Jika Owner, otomatis centang SEMUA permission sejak awal
-        if (widget.isNewTenantSetup) {
-          _selectedPermissionIds.addAll(permissions.map((e) => e.id));
-        }
-
-        _isLoadingData = false;
-      });
+      if (mounted) {
+        setState(() {
+          _allPermissions = permissions;
+          _groupedPermissions = grouped;
+          if (widget.isNewTenantSetup) {
+            _selectedPermissionIds.addAll(permissions.map((e) => e.id));
+          }
+          _isLoadingData = false;
+        });
+      }
     } catch (e) {
-      setState(() => _isLoadingData = false);
+      if (mounted) setState(() => _isLoadingData = false);
       if (kDebugMode) print("Error loading permissions: $e");
     }
   }
@@ -108,9 +104,12 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
       return;
     }
 
-    if (_selectedPermissionIds.isEmpty) {
+    if (!widget.isNewTenantSetup && _selectedPermissionIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih setidaknya satu izin akses.'), backgroundColor: Colors.orange),
+        const SnackBar(
+            content: Text('Pilih setidaknya satu izin akses untuk Staff.'),
+            backgroundColor: Colors.orange
+        ),
       );
       return;
     }
@@ -120,61 +119,68 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
     try {
       final String tenantId = widget.args.tenant.id;
+      String? roleId;
 
-      // 1. Role Logic
-      final roleName = _roleNameController.text;
-      final roleDesc = widget.isNewTenantSetup
-          ? "Hak akses penuh (Super Admin)"
-          : "Dibuat manual pada ${DateTime.now().toString()}";
+      if (widget.isNewTenantSetup) {
+        // [PERBAIKAN LOGIC OWNER]
+        // Sesuai alur backend: RoleID dibiarkan kosong ("").
+        // Backend akan mendeteksi ini dan otomatis assign Role Owner.
+        Log.i('CreateOwner', 'Mode Owner: Skip fetch role, biarkan backend handle roleID otomatis.');
+        roleId = "";
 
-      final String? roleId = await _dataService.getOrCreateRoleId(
-          tenantId,
-          roleName,
-          roleDesc
-      );
+      } else {
+        // --- LOGIC STAFF ---
+        // Untuk staff, kita tetap cari/buat role sesuai input user
+        final roleName = _roleNameController.text;
+        final roleDesc = "Dibuat manual pada ${DateTime.now().toString()}";
 
-      if (roleId == null) throw Exception("Gagal membuat Role");
-
-      // 2. Assign Permissions
-      // [PERBAIKAN] Jika Owner (Setup Awal), JANGAN panggil ini.
-      // Backend sudah otomatis assign semua permission.
-      // Kita hanya panggil jika mode Tambah Staff.
-      if (!widget.isNewTenantSetup) {
-        await _dataService.assignPermissionsToRole(
+        roleId = await _dataService.getOrCreateRoleId(
             tenantId,
-            roleId,
-            _selectedPermissionIds.toList()
+            roleName,
+            roleDesc
         );
+
+        if (roleId != null) {
+          await _dataService.assignPermissionsToRole(
+              tenantId,
+              roleId,
+              _selectedPermissionIds.toList()
+          );
+        }
       }
 
-      // 3. Buat Posisi
+      // Validasi: Jika roleId null (berarti gagal create role Staff), stop.
+      // Jika Owner, roleId adalah "" (string kosong), jadi lolos cek ini (tidak null).
+      if (roleId == null) throw Exception("Gagal mendapatkan ID Role.");
+
+      // Buat Posisi
       final newPosisi = Posisi(
         id: '',
         namaPosisi: _namaPosisiController.text,
-        deskripsi: "Posisi untuk $roleName",
+        deskripsi: "Posisi untuk ${_roleNameController.text}",
         tenantID: tenantId,
       );
       final createdPosisi = await _dataService.createPosisi(newPosisi);
 
-      // 4. Buat Pengguna
+      // Buat Objek Pengguna
       final newPengguna = Pengguna(
         nama: _namaController.text,
         pin: _pinController.text,
-        roleID: roleId,
+        roleID: roleId, // Jika Owner ini "", Backend akan handle.
         tenantID: tenantId,
         posisiID: createdPosisi?.id,
         nomorHp: _nomorHpController.text,
-        role: roleName,
+        role: widget.isNewTenantSetup ? 'Owner' : _roleNameController.text,
       );
 
+      // Kirim ke Backend
       final createdPengguna = await _dataService.createPengguna(
           newPengguna,
-          isInitialSetup: widget.isNewTenantSetup // <-- Ini akan mengarah ke /register-owner
+          isInitialSetup: widget.isNewTenantSetup
       );
 
       if (createdPengguna == null) throw Exception("Gagal membuat Pengguna");
 
-      // SUKSES
       if (mounted) {
         if (widget.isNewTenantSetup) {
           Navigator.of(context).pushReplacementNamed(
@@ -195,8 +201,13 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
     } catch (e) {
       if (mounted) {
+        String errStr = e.toString().replaceAll("Exception:", "").trim();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+          SnackBar(
+            content: Text(errStr),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
         );
       }
     } finally {
@@ -213,7 +224,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
         title: Text(widget.isNewTenantSetup ? "Setup Owner" : "Tambah Staff"),
         elevation: 0,
       ),
-      body: _isLoadingData
+      body: _isLoadingData && !widget.isNewTenantSetup
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
         padding: const EdgeInsets.all(20.0),
@@ -222,11 +233,9 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header
               _buildHeader(theme),
               const SizedBox(height: 24),
 
-              // 1. DATA PRIBADI
               _buildSectionLabel("Data Pribadi"),
               _buildTextField(
                   controller: _namaController,
@@ -245,10 +254,8 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
               const SizedBox(height: 24),
 
-              // 2. ROLE & POSISI (Perbaikan Overflow Disini)
               _buildSectionLabel("Peran & Jabatan"),
               const SizedBox(height: 8),
-              // [PERBAIKAN] Ganti Row dengan Column agar aman di layar kecil
               Column(
                 children: [
                   _buildTextField(
@@ -256,7 +263,6 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
                       label: "Nama Role (Hak Akses)",
                       icon: Icons.security,
                       hint: "Cth: Admin Gudang",
-                      // [PERBAIKAN] Owner tidak boleh ganti nama role biar aman
                       readOnly: widget.isNewTenantSetup
                   ),
                   const SizedBox(height: 12),
@@ -271,12 +277,10 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
               const SizedBox(height: 24),
 
-              // 3. HAK AKSES (PERMISSION)
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _buildSectionLabel("Hak Akses Aplikasi"),
-                  // Tombol Pilih Semua hanya muncul jika BUKAN Owner (Staff Mode)
                   if (!widget.isNewTenantSetup)
                     TextButton(
                         onPressed: () {
@@ -293,7 +297,6 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
                 ],
               ),
 
-              // Pesan khusus untuk Owner
               if (widget.isNewTenantSetup)
                 Container(
                   margin: const EdgeInsets.symmetric(vertical: 8),
@@ -309,7 +312,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          "Sebagai Owner, Anda otomatis mendapatkan akses penuh ke semua fitur.",
+                          "Sebagai Owner, Anda otomatis mendapatkan akses penuh ke semua fitur (Super Admin).",
                           style: TextStyle(fontSize: 12, color: Colors.black87),
                         ),
                       ),
@@ -319,12 +322,16 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
               const SizedBox(height: 12),
 
-              // List Permission
-              _buildPermissionList(theme),
+              if (_isLoadingData && widget.isNewTenantSetup)
+                const Padding(
+                  padding: EdgeInsets.all(20.0),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                _buildPermissionList(theme),
 
               const SizedBox(height: 40),
 
-              // Submit
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -332,6 +339,8 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: theme.colorScheme.primary,
+                    foregroundColor: Colors.white,
                   ),
                   child: _isSubmitting
                       ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: Colors.white))
@@ -407,7 +416,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
     required IconData icon,
     String? hint,
     bool isNumber = false,
-    bool readOnly = false, // Support Read Only
+    bool readOnly = false,
   }) {
     return TextFormField(
       controller: controller,
@@ -419,8 +428,9 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
         hintText: hint,
         prefixIcon: Icon(icon, size: 20),
         filled: true,
-        fillColor: readOnly ? Colors.grey[200] : null, // Visual feedback kalau read only
+        fillColor: readOnly ? Colors.grey[200] : null,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
       validator: (v) => v!.isEmpty ? "$label tidak boleh kosong" : null,
       onChanged: (v) => setState((){}),
@@ -503,7 +513,6 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
             ),
             childrenPadding: const EdgeInsets.all(16),
             children: [
-              // Tombol Pilih Semua per Grup (HANYA MODE STAFF)
               if (!widget.isNewTenantSetup)
                 Align(
                   alignment: Alignment.centerRight,
@@ -542,12 +551,9 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
                     selectedColor: groupColor,
                     backgroundColor: Colors.grey[100],
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide.none),
-                    // [LOGIKA PENTING]:
-                    // Jika Owner, onPressed = null (agar tidak bisa diubah tapi tetap berwarna jika selected)
-                    // Atau logic kosong agar tidak ada efek ripple
                     onSelected: widget.isNewTenantSetup
-                        ? (val) {} // Read-only: Menerima tap tapi tidak mengubah state
-                        : (bool selected) { // Staff: Ubah state
+                        ? null
+                        : (bool selected) {
                       setState(() {
                         if (selected) {
                           _selectedPermissionIds.add(perm.id);

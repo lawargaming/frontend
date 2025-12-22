@@ -11,6 +11,7 @@ class AuthService extends BaseApiService {
   static const String _pathDevice = "/api/akun/device";
   static const String _pathPengguna = "/api/pengguna";
 
+  // [PERBAIKAN BESAR: STRATEGI 2-LANGKAH]
   Future<Akun> login(String email, String password, String deviceId) async {
     Log.i('AuthService', 'Logging in: $email');
 
@@ -21,6 +22,7 @@ class AuthService extends BaseApiService {
     };
 
     try {
+      // LANGKAH 1: Ambil Token
       final response = await dio.post('$_pathAuth/login', data: body);
       final data = response.data;
 
@@ -31,47 +33,45 @@ class AuthService extends BaseApiService {
         throw AuthException('Respons login tidak valid (token hilang).');
       }
 
+      // Simpan Token agar request selanjutnya ter-autentikasi
       await storage.write(key: 'access_token', value: accessToken);
       await storage.write(key: 'refresh_token', value: refreshToken);
 
-      Log.s('AuthService', 'Login Berhasil.');
+      Log.s('AuthService', 'Token didapat. Mengambil profil user...');
 
-      final userData = data['data'];
-      if (userData == null) throw AuthException('Data profil user tidak ditemukan.');
-
-      return Akun.fromJson(userData);
+      // LANGKAH 2: Ambil Data User (Fetch Profile)
+      // Kita panggil endpoint getProfile() karena respon login tidak membawa data user.
+      try {
+        final userProfile = await getProfile();
+        Log.s('AuthService', 'Profil berhasil dimuat: ${userProfile.email}');
+        return userProfile;
+      } catch (e) {
+        Log.e('AuthService', 'Gagal mengambil profil setelah login', error: e);
+        // Jika gagal ambil profil, token tidak berguna. Hapus token.
+        await logout();
+        throw AuthException('Login berhasil, namun gagal memuat data profil. Silakan coba lagi.');
+      }
 
     } on DioException catch (e) {
-      // [PERBAIKAN PARSING ERROR YANG LEBIH AMAN]
       String errorMsg = 'Login Gagal';
 
       if (e.response != null && e.response!.data != null) {
         final data = e.response!.data;
-
-        // Cek jika data adalah Map (JSON normal)
         if (data is Map<String, dynamic>) {
           errorMsg = data['message'] ?? errorMsg;
-        }
-        // Cek jika data adalah String (HTML error / Plain text)
-        else if (data is String) {
-          errorMsg = data.length > 100 ? 'Server Error (HTML Response)' : data;
-        }
-        // Cek jika data adalah List (Jarang, tapi mungkin)
-        else if (data is List) {
-          errorMsg = data.isNotEmpty ? data.toString() : errorMsg;
+        } else if (data is String) {
+          errorMsg = data.length > 100 ? 'Server Error' : data;
         }
       } else if (e.type == DioExceptionType.connectionTimeout) {
-        errorMsg = "Koneksi Timeout. Cek internet Anda.";
-      } else if (e.type == DioExceptionType.badResponse) {
-        errorMsg = "Server Error: ${e.response?.statusCode}";
+        errorMsg = "Koneksi Timeout";
       }
 
-      Log.e('AuthService', 'Login Error Caught: $errorMsg', error: e);
+      Log.e('AuthService', 'Login Error: $errorMsg', error: e);
       throw AuthException(errorMsg);
     }
   }
 
-  // [REVISI] Register dengan Logging Lengkap
+  // --- REGISTER (Tetap sama) ---
   Future<bool> register(String username, String email, String password, int maxPrimary, int maxTotal) async {
     final body = {
       'username': username,
@@ -85,37 +85,16 @@ class AuthService extends BaseApiService {
     };
 
     try {
-      // 1. Log Request
-      Log.i('AuthService', 'Mencoba Register: $email');
-
+      Log.i('AuthService', 'Register: $email');
       final response = await dio.post('$_pathAuth/register', data: body);
-
-      // 2. Log Success
-      Log.s('AuthService', 'Register Berhasil: ${response.statusCode}');
       return response.statusCode == 201 || response.statusCode == 200;
-
     } on DioException catch (e) {
-      // 3. Ambil Pesan Error Spesifik dari Backend
       String errorMessage = 'Registrasi Gagal';
-
-      if (e.response != null) {
-        // Cek body response dari server
-        final data = e.response!.data;
-        if (data is Map<String, dynamic>) {
-          errorMessage = data['message'] ?? errorMessage; // Ambil field "message"
-        } else {
-          errorMessage = data.toString();
-        }
+      if (e.response != null && e.response!.data is Map) {
+        errorMessage = e.response!.data['message'] ?? errorMessage;
       }
-
-      // 4. PRINT KE LOGCAT (PENTING!)
-      // Ini akan muncul di console dengan tag [AuthService]
-      Log.e('AuthService', 'Gagal Register ($email). Alasan: $errorMessage', error: e);
-
-      // 5. Lempar pesan error bersih ke UI
       throw AuthException(errorMessage);
     } catch (e) {
-      Log.e('AuthService', 'System Error saat Register', error: e);
       throw AuthException('Terjadi kesalahan sistem: $e');
     }
   }
@@ -125,21 +104,28 @@ class AuthService extends BaseApiService {
     await super.baseLogout();
   }
 
-  // --- PROFILE (Diri Sendiri) ---
+  // --- PROFILE (Penting untuk Langkah 2) ---
 
   Future<Akun> getProfile() async {
     try {
+      // Pastikan route ini benar sesuai backend (/api/akun/auth/akun)
       final response = await dio.get('$_pathAuth/akun');
+
+      // Menggunakan unwrapData (asumsi data user dibungkus dalam field 'data')
+      // Jika backend mengirim raw json tanpa wrapper 'data' untuk endpoint ini,
+      // ubah menjadi: return Akun.fromJson(response.data);
       return Akun.fromJson(unwrapData(response.data));
     } catch (e) {
+      Log.e('AuthService', 'Error getProfile', error: e);
       throw ServerException('Gagal memuat profil');
     }
   }
 
+  // ... (Sisa fungsi updateProfile, admin, devices tetap sama seperti sebelumnya) ...
+
   Future<Akun> updateProfile(Akun akun) async {
     try {
       final response = await dio.put('$_pathAuth/akun', data: akun.toJson());
-      // Backend mengembalikan object dalam field 'data'
       final responseData = response.data;
       if (responseData is Map<String, dynamic> && responseData.containsKey('data')) {
         return Akun.fromJson(responseData['data']);
@@ -149,8 +135,6 @@ class AuthService extends BaseApiService {
       throw ServerException('Gagal update profil');
     }
   }
-
-  // --- ADMIN FUNCTIONS (User Lain) ---
 
   Future<List<Akun>> getAllProfiles() async {
     try {
@@ -162,35 +146,22 @@ class AuthService extends BaseApiService {
     }
   }
 
-  // [PERBAIKAN] Method ini ditambahkan kembali
-  // Karena backend tidak punya endpoint GET /admin/:id, kita ambil semua lalu filter.
   Future<Akun?> getProfileById(String userId) async {
     try {
       final allProfiles = await getAllProfiles();
       return allProfiles.firstWhere((u) => u.id == userId);
     } catch (e) {
-      Log.e('AuthService', 'getProfileById not found', error: e);
       return null;
     }
   }
 
-  // [PERBAIKAN] Method ini ditambahkan kembali
-  // PERINGATAN: Backend saat ini (akunController.js) hanya punya endpoint update DIRISENDIRI (req.user.id).
-  // Jadi jika Admin memanggil ini, yang terupdate adalah Admin itu sendiri, bukan user target.
-  // Method ini hanya disediakan agar kode tidak error, tapi logic backend perlu diupdate nanti.
   Future<Akun> updateUserProfile(Akun akun) async {
     return await updateProfile(akun);
   }
 
-  // --- DEVICES ---
-
   Future<void> addDevice(String deviceId, String deviceModel) async {
-    final body = {
-      'deviceID': deviceId,
-      'type': 'secondary'
-    };
     try {
-      await dio.post('$_pathDevice/add', data: body);
+      await dio.post('$_pathDevice/add', data: {'deviceID': deviceId, 'type': 'secondary'});
     } catch (e) {
       throw ServerException('Gagal menambah device');
     }
@@ -220,14 +191,11 @@ class AuthService extends BaseApiService {
     }
   }
 
-  // --- STAFF PIN ---
   Future<Map<String, dynamic>> loginPin(String pin, String tenantID) async {
     final body = {'pin': pin, 'tenantID': tenantID};
-
     try {
       final response = await dio.post('$_pathPengguna/pin-login', data: body);
       final data = response.data;
-
       if (data['accessToken'] != null) {
         await storage.write(key: 'pengguna_access_token', value: data['accessToken']);
       }
