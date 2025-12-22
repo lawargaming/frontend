@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:shimmer/shimmer.dart';
 
 // SERVICES
 import 'package:produk_coba_coba/services/booking_service.dart';
@@ -225,7 +226,8 @@ class _TimelineTabState extends State<TimelineTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_isLoading) return _buildShimmerLoading();
+
     if (_asets.isEmpty) return const Center(child: Text("Belum ada aset terdaftar", style: TextStyle(color: Colors.grey)));
 
     return Container(
@@ -488,6 +490,94 @@ class _TimelineTabState extends State<TimelineTab> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildShimmerLoading() {
+    return Container(
+      color: Colors.white,
+      child: Shimmer.fromColors(
+        baseColor: Colors.grey[300]!,
+        highlightColor: Colors.grey[100]!,
+        child: Column(
+          children: [
+            // --- HEADER SHIMMER (Jam) ---
+            SizedBox(
+              height: 50,
+              child: Row(
+                children: [
+                  // Kotak Pojok Kiri (Label Unit)
+                  Container(
+                    width: assetColumnWidth,
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(bottom: BorderSide(color: Colors.white, width: 1)),
+                    ),
+                  ),
+                  // Deretan Jam Horizontal
+                  Expanded(
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: 6, // Tampilkan beberapa dummy jam
+                      itemBuilder: (_, __) => Container(
+                        width: hourColumnWidth,
+                        margin: const EdgeInsets.only(left: 1), // Gap vertikal
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          border: Border(left: BorderSide(color: Colors.grey, width: 0.5)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // --- BODY SHIMMER (Baris Aset) ---
+            Expanded(
+              child: ListView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: 8, // Tampilkan 8 baris dummy
+                itemBuilder: (_, __) => Container(
+                  height: rowHeight,
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: Colors.grey, width: 0.5)),
+                  ),
+                  child: Row(
+                    children: [
+                      // Kolom Nama Aset (Kiri)
+                      Container(
+                        width: assetColumnWidth,
+                        padding: const EdgeInsets.all(16),
+                        color: Colors.white,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            // Garis Nama Aset
+                            Container(height: 14, width: 80, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
+                            const SizedBox(height: 8),
+                            // Garis Status Kecil
+                            Container(height: 10, width: 40, decoration: BoxDecoration(color: Colors.grey, borderRadius: BorderRadius.circular(4))),
+                          ],
+                        ),
+                      ),
+                      // Area Grid Kosong (Kanan)
+                      Expanded(
+                        child: Container(
+                          color: Colors.white,
+                          margin: const EdgeInsets.only(left: 1),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

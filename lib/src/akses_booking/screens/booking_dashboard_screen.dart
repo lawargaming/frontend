@@ -4,8 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:gap/gap.dart';
-import 'package:shimmer/shimmer.dart'; // [NEW] Efek Loading Premium
-import 'package:animate_do/animate_do.dart'; // [NEW] Animasi Masuk
+import 'package:shimmer/shimmer.dart';
+// Note: animate_do dikurangi penggunaannya demi performa
+import 'package:animate_do/animate_do.dart';
 
 // --- SERVICE IMPORTS ---
 import 'package:produk_coba_coba/services/booking_service.dart';
@@ -50,10 +51,10 @@ class BookingDashboardArguments {
 class DashboardConfig {
   static const double tabletBreakpoint = 800.0;
   static const double sidebarWidth = 270.0;
-  static const Duration animationDuration = Duration(milliseconds: 350);
-  static const Curve animationCurve = Curves.easeInOutCubicEmphasized;
+  static const Duration animationDuration = Duration(milliseconds: 300); // Dipercepat sedikit
+  static const Curve animationCurve = Curves.easeOutQuad; // Curve yang lebih ringan kalkulasinya
 
-  // [NEW] Premium Color Palette
+  // Premium Color Palette
   static const Color bgScaffold = Color(0xFFF4F7FE); // Off-White Premium
   static const Color primaryBlack = Color(0xFF1B254B); // Deep Navy Black
   static const Color accentBlue = Color(0xFF4318FF); // Modern Purple-Blue
@@ -82,7 +83,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
 
   // UI State
   bool _isSidebarOpen = true;
-  bool _isReloading = false; // [NEW] State untuk efek reload halus
+  bool _isReloading = false;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
@@ -123,18 +124,22 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
                 const Text("Tidak dapat melihat jadwal masa lalu."),
               ],
             ),
-            behavior: SnackBarBehavior.floating, // [NEW] Floating SnackBar
+            behavior: SnackBarBehavior.floating,
             backgroundColor: Colors.redAccent,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             margin: const EdgeInsets.all(16),
+            duration: const Duration(milliseconds: 1500),
           )
       );
       return;
     }
 
-    // [NEW] Efek Reload Halus
+    // Optimization: Skip loading state if widget is not mounted to prevent errors
+    if (!mounted) return;
+
     setState(() => _isReloading = true);
-    await Future.delayed(const Duration(milliseconds: 300)); // Simulasi network delay agar shimmer terlihat
+    // Short delay for visual feedback, but kept short for performance
+    await Future.delayed(const Duration(milliseconds: 200));
 
     if (mounted) {
       setState(() {
@@ -146,32 +151,6 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
 
   // --- BUSINESS LOGIC ---
 
-  Future<void> _handleLogout() async {
-    HapticFeedback.lightImpact();
-    final bool? confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi Logout'),
-        content: const Text('Apakah Anda yakin ingin keluar dari sesi ini?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Logout'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await AuthService().logout();
-      if (mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-      }
-    }
-  }
-
   void _navigateTo(String routeName) {
     HapticFeedback.selectionClick();
     final isMobile = MediaQuery.of(context).size.width < DashboardConfig.tabletBreakpoint;
@@ -180,6 +159,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
       Navigator.pop(context);
     }
 
+    // Direct routing Logic
     if (routeName == '/inventaris_hub') {
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => InventoryHubScreen(tenantID: widget.args.tenant.id ?? '')));
       return;
@@ -188,7 +168,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => PenggunaListScreen(tenantID: widget.args.tenant.id ?? '', profile: widget.args.profile, tenant: widget.args.tenant)));
       return;
     }
-    if (routeName == '/booking_list') return;
+    if (routeName == '/booking_list') return; // Current screen
     if (routeName == '/user_dashboard') {
       Navigator.of(context).pushNamedAndRemoveUntil('/user_dashboard', (route) => false, arguments: UserDashboardArguments(profile: widget.args.profile, tenant: widget.args.tenant, pengguna: widget.args.pengguna));
       return;
@@ -204,20 +184,23 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
 
   void _showCreateReservation() async {
     HapticFeedback.lightImpact();
-    final result = await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => CreateBookingDialog(
-        tenantID: widget.args.tenant.id ?? '',
-        penggunaID: widget.args.pengguna.id ?? '',
-        initialDate: _selectedDate,
-      ),
-    );
+    // Gunakan Future.microtask untuk memastikan dialog tidak blocking frame render
+    await Future.microtask(() async {
+      final result = await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => CreateBookingDialog(
+          tenantID: widget.args.tenant.id ?? '',
+          penggunaID: widget.args.pengguna.id ?? '',
+          initialDate: _selectedDate,
+        ),
+      );
 
-    if (result == true) {
-      _onDateChanged(_selectedDate); // Trigger reload
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Reservasi berhasil dibuat"), backgroundColor: Colors.green));
-    }
+      if (result == true && mounted) {
+        _onDateChanged(_selectedDate); // Trigger reload
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Reservasi berhasil dibuat"), backgroundColor: Colors.green));
+      }
+    });
   }
 
   // --- UI BUILDER ---
@@ -238,9 +221,10 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
           isCompact: isLargeScreen,
         );
 
+        // OPTIMISASI 1: Extract bodyContent untuk code cleanliness
         final bodyContent = Column(
           children: [
-            // --- 1. TOOLBAR AREA (Floating Card Effect) ---
+            // --- 1. TOOLBAR AREA ---
             Container(
               margin: EdgeInsets.all(isLargeScreen ? 24 : 16),
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
@@ -249,7 +233,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: const Color(0xFFE0E5F2).withOpacity(0.5), // [NEW] Soft Shadow
+                    color: const Color(0xFFE0E5F2).withOpacity(0.5),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   )
@@ -262,7 +246,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
                   const Spacer(),
                   _buildDateNavigator(),
                   const Gap(16),
-                  _buildActionButtons(),
+                  _buildDesktopActions(),
                 ],
               )
                   : Column(
@@ -270,16 +254,18 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
                 children: [
                   _buildPageTitle(),
                   const Gap(20),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildDateNavigator(),
-                        const Gap(12),
-                        _buildActionButtons(),
-                      ],
-                    ),
-                  )
+                  Row(
+                    children: [
+                      Expanded(child: _buildDateNavigator()),
+                      const Gap(12),
+                      _buildFilterButton(),
+                    ],
+                  ),
+                  const Gap(12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _buildAddReservationButton(fullWidth: true),
+                  ),
                 ],
               ),
             ),
@@ -294,12 +280,13 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
               child: TabBar(
                 controller: _tabController,
                 isScrollable: true,
+                tabAlignment: TabAlignment.start, // Fix untuk Flutter terbaru
                 labelColor: DashboardConfig.accentBlue,
                 unselectedLabelColor: DashboardConfig.textGrey,
                 indicatorColor: DashboardConfig.accentBlue,
                 indicatorSize: TabBarIndicatorSize.label,
                 indicatorWeight: 3,
-                dividerColor: Colors.transparent, // Hapus garis default material
+                dividerColor: Colors.transparent,
                 labelStyle: GoogleFonts.dmSans(fontWeight: FontWeight.bold, fontSize: 14),
                 unselectedLabelStyle: GoogleFonts.dmSans(fontWeight: FontWeight.w500, fontSize: 14),
                 tabs: const [
@@ -314,26 +301,31 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
 
             const Gap(16),
 
-            // --- 3. TAB CONTENT (With Loading State) ---
+            // --- 3. TAB CONTENT (HEAVY PART) ---
             Expanded(
               child: _isReloading
-                  ? _buildSkeletonLoading() // [NEW] Shimmer Effect
-                  : FadeInUp( // [NEW] Animasi Masuk Smooth
-                duration: const Duration(milliseconds: 400),
+                  ? _buildSkeletonLoading()
+                  :
+              // OPTIMISASI 2: RepaintBoundary
+              // Memastikan saat Sidebar animasi/toggle, isi Tab TIDAK digambar ulang.
+              // Ini menghemat GPU usage secara drastis di HP low-end.
+              RepaintBoundary(
                 child: TabBarView(
                   controller: _tabController,
-                  physics: const NeverScrollableScrollPhysics(),
+                  physics: const NeverScrollableScrollPhysics(), // Disable swipe untuk mencegah konflik scroll timeline
                   children: [
+                    // Menggunakan Key unik agar Tab me-refresh data saat tanggal berubah
                     TimelineTab(
-                        key: ValueKey("timeline_${_selectedDate.toIso8601String()}"),
+                        key: ValueKey("timeline_${_selectedDate.millisecondsSinceEpoch}"),
                         tenantID: widget.args.tenant.id ?? '',
                         selectedDate: _selectedDate
                     ),
                     RiwayatSesiTab(
-                        key: ValueKey("riwayat_${_selectedDate.toIso8601String()}"),
+                        key: ValueKey("riwayat_${_selectedDate.millisecondsSinceEpoch}"),
                         tenantID: widget.args.tenant.id ?? '',
                         selectedDate: _selectedDate
                     ),
+                    // Tab statis tidak perlu Key tanggal karena datanya master data
                     AsetListTab(tenantID: widget.args.tenant.id ?? ''),
                     TarifListTab(tenantID: widget.args.tenant.id ?? ''),
                     TipeAsetListTab(tenantID: widget.args.tenant.id ?? ''),
@@ -344,6 +336,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
           ],
         );
 
+        // SCAFFOLD RENDER
         if (isLargeScreen) {
           return Scaffold(
             key: _scaffoldKey,
@@ -351,11 +344,20 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
             body: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AnimatedContainer(
-                  duration: DashboardConfig.animationDuration,
-                  curve: DashboardConfig.animationCurve,
-                  width: _isSidebarOpen ? DashboardConfig.sidebarWidth : 0,
-                  child: ClipRect(child: OverflowBox(maxWidth: DashboardConfig.sidebarWidth, alignment: Alignment.topLeft, child: sidebar)),
+                // Animated Sidebar dengan RepaintBoundary
+                RepaintBoundary(
+                  child: AnimatedContainer(
+                    duration: DashboardConfig.animationDuration,
+                    curve: DashboardConfig.animationCurve,
+                    width: _isSidebarOpen ? DashboardConfig.sidebarWidth : 0,
+                    child: ClipRect(
+                        child: OverflowBox(
+                            maxWidth: DashboardConfig.sidebarWidth,
+                            alignment: Alignment.topLeft,
+                            child: sidebar
+                        )
+                    ),
+                  ),
                 ),
                 Expanded(
                   child: Column(
@@ -398,7 +400,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
     );
   }
 
-  // --- WIDGET COMPONENTS (PREMIUM UI) ---
+  // --- WIDGET COMPONENTS (Extracted for Performance) ---
 
   Widget _buildPageTitle() {
     return Column(
@@ -426,13 +428,12 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
       height: 46,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF4F7FE), // Soft Blue-Grey
+        color: const Color(0xFFF4F7FE),
         borderRadius: BorderRadius.circular(50),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // TOMBOL MUNDUR
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -450,39 +451,37 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
             ),
           ),
 
-          const Gap(12),
-
-          // DISPLAY TANGGAL (Clickable)
-          InkWell(
-            onTap: () async {
-              final picked = await showDatePicker(
-                  context: context,
-                  initialDate: _selectedDate,
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime(2030),
-                  builder: (context, child) {
-                    return Theme(data: ThemeData.light().copyWith(
-                      colorScheme: const ColorScheme.light(primary: DashboardConfig.accentBlue),
-                    ), child: child!);
-                  }
-              );
-              if (picked != null) _onDateChanged(picked);
-            },
-            child: Row(
-              children: [
-                const Icon(Icons.calendar_month_rounded, size: 18, color: DashboardConfig.accentBlue),
-                const Gap(8),
-                Text(
-                  DateFormat('d MMM yyyy', 'id_ID').format(_selectedDate),
-                  style: GoogleFonts.dmSans(color: DashboardConfig.primaryBlack, fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-              ],
+          Expanded(
+            child: InkWell(
+              onTap: () async {
+                final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _selectedDate,
+                    firstDate: DateTime.now().subtract(const Duration(days: 365)), // Izinkan lihat history setahun ke belakang (opsional)
+                    lastDate: DateTime(2030),
+                    builder: (context, child) {
+                      return Theme(data: ThemeData.light().copyWith(colorScheme: const ColorScheme.light(primary: DashboardConfig.accentBlue)), child: child!);
+                    }
+                );
+                if (picked != null) _onDateChanged(picked);
+              },
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.calendar_month_rounded, size: 18, color: DashboardConfig.accentBlue),
+                  const Gap(8),
+                  Flexible(
+                    child: Text(
+                      DateFormat('d MMM yyyy', 'id_ID').format(_selectedDate),
+                      style: GoogleFonts.dmSans(color: DashboardConfig.primaryBlack, fontWeight: FontWeight.bold, fontSize: 14),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
 
-          const Gap(12),
-
-          // TOMBOL MAJU
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -504,48 +503,54 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
     );
   }
 
-  Widget _buildActionButtons() {
+  Widget _buildFilterButton() {
+    return Container(
+      height: 46,
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+      child: OutlinedButton.icon(
+        onPressed: () {},
+        icon: const Icon(Icons.filter_list_rounded, size: 18),
+        label: const Text("Filter"),
+        style: OutlinedButton.styleFrom(
+            foregroundColor: DashboardConfig.primaryBlack,
+            side: BorderSide(color: Colors.grey[200]!, width: 1.5),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            padding: const EdgeInsets.symmetric(horizontal: 16)
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAddReservationButton({bool fullWidth = false}) {
+    return SizedBox(
+      height: 46,
+      child: ElevatedButton.icon(
+        onPressed: _showCreateReservation,
+        icon: const Icon(Icons.add_rounded, size: 20, color: Colors.white),
+        label: const Text("Reservasi Baru"),
+        style: ElevatedButton.styleFrom(
+            backgroundColor: DashboardConfig.accentBlue,
+            foregroundColor: Colors.white,
+            elevation: 4,
+            shadowColor: DashboardConfig.accentBlue.withOpacity(0.4),
+            padding: EdgeInsets.symmetric(horizontal: fullWidth ? 0 : 24),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            textStyle: GoogleFonts.dmSans(fontWeight: FontWeight.bold)
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopActions() {
     return Row(
       children: [
-        // Filter Button
-        Container(
-          height: 46,
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-          child: OutlinedButton.icon(
-            onPressed: () {},
-            icon: const Icon(Icons.filter_list_rounded, size: 18),
-            label: const Text("Filter"),
-            style: OutlinedButton.styleFrom(
-                foregroundColor: DashboardConfig.primaryBlack,
-                side: BorderSide(color: Colors.grey[200]!, width: 1.5),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
-            ),
-          ),
-        ),
+        _buildFilterButton(),
         const Gap(12),
-        // Primary Action (Reservasi)
-        SizedBox(
-          height: 46,
-          child: ElevatedButton.icon(
-            onPressed: _showCreateReservation,
-            icon: const Icon(Icons.add_rounded, size: 20, color: Colors.white),
-            label: const Text("Reservasi Baru"),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: DashboardConfig.accentBlue, // Vibrant Blue
-                foregroundColor: Colors.white,
-                elevation: 4,
-                shadowColor: DashboardConfig.accentBlue.withOpacity(0.4),
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                textStyle: GoogleFonts.dmSans(fontWeight: FontWeight.bold)
-            ),
-          ),
-        ),
+        _buildAddReservationButton(),
       ],
     );
   }
 
-  // [NEW] Skeleton Loading Widget
   Widget _buildSkeletonLoading() {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 24),
@@ -584,12 +589,13 @@ class _BookingDesktopHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 80, // Lebih tinggi sedikit agar lega
+      height: 80,
       padding: const EdgeInsets.symmetric(horizontal: 32),
       decoration: BoxDecoration(
         color: Colors.white,
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))
+          // OPTIMISASI: Shadow lebih ringan
+          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5, offset: const Offset(0, 2))
         ],
       ),
       child: Row(
@@ -600,42 +606,29 @@ class _BookingDesktopHeader extends StatelessWidget {
             tooltip: "Toggle Sidebar",
           ),
           const Gap(24),
-
-          // Header Date Info
           Column(
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                "Hari Ini",
-                style: GoogleFonts.dmSans(fontSize: 12, color: DashboardConfig.textGrey, fontWeight: FontWeight.w600),
-              ),
-              Text(
-                dateText,
-                style: GoogleFonts.dmSans(fontSize: 16, color: DashboardConfig.primaryBlack, fontWeight: FontWeight.bold),
-              ),
+              Text("Hari Ini", style: GoogleFonts.dmSans(fontSize: 12, color: DashboardConfig.textGrey, fontWeight: FontWeight.w600)),
+              Text(dateText, style: GoogleFonts.dmSans(fontSize: 16, color: DashboardConfig.primaryBlack, fontWeight: FontWeight.bold)),
             ],
           ),
-
           const Spacer(),
-
-          // Action Icons
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: DashboardConfig.bgScaffold, shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: DashboardConfig.bgScaffold, shape: BoxShape.circle),
             child: const Icon(Icons.search_rounded, size: 20, color: DashboardConfig.textGrey),
           ),
           const Gap(12),
           Container(
             padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: DashboardConfig.bgScaffold, shape: BoxShape.circle),
+            decoration: const BoxDecoration(color: DashboardConfig.bgScaffold, shape: BoxShape.circle),
             child: const Icon(Icons.notifications_none_rounded, size: 20, color: DashboardConfig.textGrey),
           ),
           const Gap(16),
-
-          // Profile Avatar
           Container(
-            padding: const EdgeInsets.all(2), // Border
+            padding: const EdgeInsets.all(2),
             decoration: const BoxDecoration(shape: BoxShape.circle, color: DashboardConfig.accentBlue),
             child: const CircleAvatar(
               radius: 18,
