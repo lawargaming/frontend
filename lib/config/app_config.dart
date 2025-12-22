@@ -1,6 +1,6 @@
 class AppConfig {
 
-  static const String baseApiUrl = "https://p47hgtz9-5000.asse.devtunnels.ms";
+  static const String baseApiUrl = "https://glfbrhbk-4000.asse.devtunnels.ms";
 
   static const int connectTimeout = 15000; // 15 detik
   static const int receiveTimeout = 15000; // 15 detik

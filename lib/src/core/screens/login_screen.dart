@@ -9,13 +9,13 @@ import 'package:google_fonts/google_fonts.dart';
 // Services
 import 'package:produk_coba_coba/services/auth_service.dart';
 import 'package:produk_coba_coba/services/core_service.dart';
-import 'package:produk_coba_coba/src/core/utils/logger.dart'; // Pakai logger baru
+import 'package:produk_coba_coba/src/core/utils/logger.dart';
 
 // Models
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
 
-// Arguments (Pastikan import path benar sesuai struktur folder Anda)
+// Arguments
 import 'create_owner_screen.dart';
 import 'create_tenant_screen.dart';
 import 'pin_lock_screen.dart';
@@ -34,7 +34,6 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  // Gunakan Controller yang bisa didispose
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
@@ -51,7 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.initState();
     if (kDebugMode) {
       _emailController.text = 'nordu@gmail.com';
-      _passwordController.text = '123';
+      _passwordController.text = '123123';
     }
   }
 
@@ -80,30 +79,36 @@ class _LoginScreenState extends State<LoginScreen> {
       return _DeviceDetails('unknown_id', 'Generic Device');
     } catch (e) {
       Log.e('Login', 'Error getting device info', error: e);
-      return _DeviceDetails('unknown_error_id', 'Unknown Device');
+      // Fallback ID agar login tidak macet hanya karena device info gagal
+      return _DeviceDetails('fallback_device_id', 'Unknown Device');
     }
   }
 
   void _showError(String message) {
     if (!mounted) return;
+
+    // Bersihkan snackbar lama jika ada
+    ScaffoldMessenger.of(context).clearSnackBars();
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
             const Icon(Icons.error_outline, color: Colors.white),
             const SizedBox(width: 12),
-            Expanded(child: Text(message)),
+            Expanded(child: Text(message, maxLines: 2, overflow: TextOverflow.ellipsis)),
           ],
         ),
         backgroundColor: Theme.of(context).colorScheme.error,
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 4),
       ),
     );
   }
 
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
-    FocusScope.of(context).unfocus(); // Tutup keyboard
+    FocusScope.of(context).unfocus();
 
     setState(() {
       _isLoading = true;
@@ -113,15 +118,25 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       // 1. Get Device Info
       final device = await _getDeviceDetails();
-      Log.i('Login', 'Device: ${device.model} (${device.id})');
+      Log.i('Login', 'Attempting login. Device: ${device.model}, ID: ${device.id}');
 
       // 2. Auth API Call
+      // Logika: Jika ini gagal, berarti masalah ada di AuthService parsing JSON
       setState(() => _loadingMessage = 'Verifikasi kredensial...');
-      final Akun profile = await _authService.login(
-          _emailController.text.trim(),
-          _passwordController.text,
-          device.id
-      );
+
+      final Akun profile;
+      try {
+        profile = await _authService.login(
+            _emailController.text.trim(),
+            _passwordController.text,
+            device.id
+        );
+        Log.s('Login', 'Auth Success. User: ${profile.email}, Role: ${profile.role}, TenantID: ${profile.tenantID}');
+      } catch (e) {
+        // Tangkap error spesifik dari service (misal parsing error atau 401)
+        Log.e('Login', 'AuthService.login Failed', error: e);
+        throw Exception(e.toString().replaceAll("Exception:", "").trim());
+      }
 
       if (!mounted) return;
 
@@ -133,7 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       // 4. Tenant Check
-      if (profile.tenantID == null) {
+      if (profile.tenantID == null || profile.tenantID!.isEmpty) {
         Log.i('Login', 'No tenant found, redirecting to CreateTenant');
         Navigator.of(context).pushReplacementNamed(
           '/create_tenant',
@@ -144,10 +159,23 @@ class _LoginScreenState extends State<LoginScreen> {
 
       // 5. Fetch Tenant Data
       setState(() => _loadingMessage = 'Menyiapkan toko...');
-      final tenant = await _coreService.getTenantById(profile.tenantID!);
+      Tenant? tenant;
 
-      if (tenant == null) throw Exception('Data Toko tidak ditemukan di sistem.');
-      if (tenant.status != 'aktif') throw Exception('Toko ini sedang dinonaktifkan.');
+      try {
+        tenant = await _coreService.getTenantById(profile.tenantID!);
+      } catch (e) {
+        Log.e('Login', 'Fetch Tenant Failed', error: e);
+        throw Exception('Gagal mengambil data toko: $e');
+      }
+
+      if (tenant == null) {
+        Log.e('Login', 'Tenant ID exists in Profile but Tenant Data is NULL');
+        throw Exception('Data Toko tidak ditemukan di database.');
+      }
+
+      if (tenant.status != 'aktif') {
+        throw Exception('Toko ini sedang dinonaktifkan.');
+      }
 
       // 6. Fetch Users for PIN Entry
       final allUsers = await _coreService.getPenggunaForTenant(tenant.id);
@@ -155,7 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       if (allUsers.isEmpty) {
-        Log.i('Login', 'No users found, redirecting to CreateOwner');
+        Log.i('Login', 'No users found for tenant, redirecting to CreateOwner');
         Navigator.of(context).pushReplacementNamed(
           '/create_owner',
           arguments: CreateOwnerArguments(profile: profile, tenant: tenant),
@@ -173,10 +201,20 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
     } catch (e) {
-      Log.e('Login', 'Login flow failed', error: e);
-      _showError(e.toString().replaceAll("Exception:", ""));
-      // Optional: Logout jika login flow gagal di tengah jalan untuk bersihkan state
-      await _authService.logout();
+      Log.e('Login', 'CRITICAL LOGIN FAILURE', error: e);
+      String cleanError = e.toString().replaceAll("Exception:", "").trim();
+
+      // Pesan error lebih ramah jika terjadi masalah mapping data
+      if (cleanError.contains("type 'Null' is not a subtype of type")) {
+        cleanError = "Terjadi kesalahan format data dari server (Mapping Error).";
+      }
+
+      _showError(cleanError);
+
+      // Jangan logout paksa jika hanya error koneksi, tapi logout jika error data
+      if (!cleanError.contains("SocketException")) {
+        await _authService.logout();
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -284,7 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     const SizedBox(height: 24),
 
-                    // Footer (Optional version info)
+                    // Footer
                     Center(
                       child: Text(
                         'Versi 1.0.0 (Enterprise Build)',
