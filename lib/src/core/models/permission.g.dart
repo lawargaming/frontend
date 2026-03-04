@@ -10,6 +10,7 @@ Permission _$PermissionFromJson(Map<String, dynamic> json) => Permission(
   id: json['_id'] as String,
   nama: json['nama'] as String,
   grup: json['grup'] as String,
+  deskripsi: json['deskripsi'] as String?,
 );
 
 Map<String, dynamic> _$PermissionToJson(Permission instance) =>
@@ -17,4 +18,5 @@ Map<String, dynamic> _$PermissionToJson(Permission instance) =>
       '_id': instance.id,
       'nama': instance.nama,
       'grup': instance.grup,
+      'deskripsi': instance.deskripsi,
     };

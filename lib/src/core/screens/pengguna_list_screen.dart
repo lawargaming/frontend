@@ -80,7 +80,7 @@ class _PenggunaListScreenState extends State<PenggunaListScreen> {
             itemBuilder: (context, index) {
               final user = listPengguna[index];
               // Cek role untuk UI (Case Insensitive)
-              final bool isOwner = user.role.toLowerCase().contains('owner');
+              final bool isOwner = user.roleName.toLowerCase().contains('owner');
 
               return Card(
                 elevation: 1,
@@ -108,12 +108,12 @@ class _PenggunaListScreenState extends State<PenggunaListScreen> {
                       const SizedBox(height: 4),
                       // [PERBAIKAN] Menampilkan Posisi yang benar dari model
                       Text(
-                        'Posisi: ${user.posisi}',
+                        'Posisi: ${user.posisiName}',
                         style: TextStyle(color: Colors.grey[700]),
                       ),
                       // Tampilkan Role juga jika perlu
                       Text(
-                        'Role: ${user.role}',
+                        'Role: ${user.roleName}',
                         style: TextStyle(color: Colors.grey[500], fontSize: 12),
                       ),
                     ],

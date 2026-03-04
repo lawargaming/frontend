@@ -1,12 +1,13 @@
 // [FILE: lib/services/base_api_service.dart]
 
 import 'dart:async';
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:produk_coba_coba/config/app_config.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
-import 'package:produk_coba_coba/src/core/errors/exceptions.dart'; // Pastikan path ini benar
+import 'package:produk_coba_coba/src/core/utils/global_navigator.dart'; // [NEW] Untuk popup expired session 
 
 abstract class BaseApiService {
   @protected
@@ -32,6 +33,16 @@ abstract class BaseApiService {
         return status != null && status < 505;
       },
     ));
+
+    // 🔓 DEBUG ONLY: Bypass SSL certificate verification
+    // Fix untuk emulator dengan jam tidak sinkron (certificate is not yet valid)
+    if (kDebugMode) {
+      (dio.httpClientAdapter as dynamic).onHttpClientCreate = (HttpClient client) {
+        client.badCertificateCallback = (X509Certificate cert, String host, int port) => true;
+        return client;
+      };
+      Log.w('Dio', '⚠️ SSL verification disabled (DEBUG MODE)');
+    }
 
     dio.interceptors.add(
       QueuedInterceptorsWrapper(
@@ -120,6 +131,18 @@ abstract class BaseApiService {
 
   // --- [CORE] ERROR PARSER SESUAI BACKEND VALIDATOR ---
   String _extractErrorMessage(DioException e) {
+    // 🔍 DEBUG: Log SEMUA detail error untuk diagnosis
+    if (kDebugMode) {
+      Log.e('Dio', '─── FULL ERROR DETAIL ───');
+      Log.e('Dio', 'Type       : ${e.type}');
+      Log.e('Dio', 'Message    : ${e.message}');
+      Log.e('Dio', 'Error obj  : ${e.error}');
+      Log.e('Dio', 'Error type : ${e.error?.runtimeType}');
+      Log.e('Dio', 'Status code: ${e.response?.statusCode}');
+      Log.e('Dio', 'URL        : ${e.requestOptions.uri}');
+      Log.e('Dio', '─────────────────────────');
+    }
+
     if (e.response?.data != null) {
       final data = e.response?.data;
 
@@ -143,16 +166,27 @@ abstract class BaseApiService {
       }
     }
 
-    // Default Dio Error Messages
+    // Default Dio Error Messages — dengan detail yang lebih informatif
     switch (e.type) {
       case DioExceptionType.connectionTimeout:
         return "Koneksi timeout. Cek internet Anda.";
+      case DioExceptionType.sendTimeout:
+        return "Send timeout. Server tidak merespon.";
       case DioExceptionType.receiveTimeout:
         return "Server tidak merespon (Receive Timeout).";
       case DioExceptionType.connectionError:
-        return "Tidak ada koneksi internet.";
+        return "Tidak ada koneksi ke server. (${e.error?.runtimeType}: ${e.error})";
+      case DioExceptionType.badCertificate:
+        return "Sertifikat SSL tidak valid. (${e.error})";
+      case DioExceptionType.unknown:
+        // 🔍 Ini menangkap HandshakeException, SocketException, dll.
+        final rootError = e.error;
+        if (rootError != null) {
+          return "Koneksi gagal: ${rootError.runtimeType} - $rootError";
+        }
+        return "Koneksi gagal (Unknown Error). Cek URL server dan jaringan.";
       default:
-        return "Terjadi kesalahan: ${e.message}";
+        return "Terjadi kesalahan: ${e.message ?? e.error ?? 'Unknown'}";
     }
   }
 
@@ -200,8 +234,67 @@ abstract class BaseApiService {
   }
 
   Future<void> baseLogout() async {
+    Log.w('Auth', 'Session Cleared & Kicking User Out...');
+    // Menampilkan Notifikasi Sesi Kadaluwarsa yang Elegan sebelum hapus data
+    GlobalNavigator.showSessionExpiredDialog();
     await storage.deleteAll();
-    Log.w('Auth', 'Session Cleared');
+  }
+
+  // Helper untuk menentukan URL refresh token berdasarkan tipe user yang sedang login
+  Future<bool> _performRefreshToken() async {
+    try {
+      final refreshToken = await storage.read(key: 'refresh_token');
+      // Kita perlu tahu siapa yang login? OWNER atau EMPLOYE (Pengguna)
+      // Pastikan saat Login, Anda menyimpan 'auth_type' ke storage.
+      final authType = await storage.read(key: 'auth_type');
+
+      if (refreshToken == null) return false;
+
+      // PERBAIKAN: Tentukan URL berdasarkan tipe user
+      // Backend memisahkan endpoint refresh untuk Akun dan Pengguna
+      String refreshUrl;
+      if (authType == 'EMPLOYEE') {
+        refreshUrl = '/api/pengguna/auth/refreshtoken';
+      } else {
+        // Default ke Owner/Akun jika tidak ada tipe spesifik
+        refreshUrl = '/api/akun/auth/refreshtoken';
+      }
+
+      // Gunakan instance Dio baru (refreshDio) agar tidak loop interceptor
+      final refreshDio = Dio(BaseOptions(
+        baseUrl: AppConfig.baseApiUrl,
+        contentType: Headers.jsonContentType,
+      ));
+
+      final response = await refreshDio.post(
+        refreshUrl,
+        data: {'refreshToken': refreshToken}, // Backend support body.refreshToken
+      );
+
+      if (response.statusCode == 200) {
+        // Struktur response backend biasanya mengembalikan tokens baru
+        final newAccessToken = response.data['accessToken'];
+        final newRefreshToken = response.data['refreshToken'];
+
+        if (newAccessToken != null) {
+          await storage.write(key: 'access_token', value: newAccessToken);
+        }
+        // Backend Anda kadang mengembalikan refresh token baru (rotasi), kadang tidak.
+        // Cek backend: setRefreshTokenCookie(res, tokens.refreshToken); -> Berarti ada token baru.
+        if (newRefreshToken != null) {
+          await storage.write(key: 'refresh_token', value: newRefreshToken);
+        }
+
+        Log.s('Auth', 'Token Berhasil Di-refresh via $refreshUrl');
+        return true;
+      }
+
+      return false;
+    } catch (e) {
+      Log.e('Auth', 'Gagal Refresh Token: ${e.toString()}');
+      await baseLogout(); // Logout paksa jika refresh gagal total
+      return false;
+    }
   }
 
   @protected

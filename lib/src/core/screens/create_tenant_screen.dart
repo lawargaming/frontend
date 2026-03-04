@@ -1,13 +1,13 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_animate/flutter_animate.dart'; // Animasi
 import 'package:another_stepper/another_stepper.dart'; // Stepper UI
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
 import 'package:produk_coba_coba/services/core_service.dart';
 import 'package:produk_coba_coba/services/auth_service.dart';
+import '../utils/logger.dart';
 import 'create_owner_screen.dart';
 
 // Argument Class untuk menerima data dari screen sebelumnya
@@ -57,77 +57,83 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
     }
   }
 
+  // [GANTI FUNGSI INI DI create_tenant_screen.dart]
   Future<void> _saveTenant() async {
-    // 1. Validasi Form & Profile
-    if (!_formKey.currentState!.validate() || _profile == null) {
-      HapticFeedback.heavyImpact();
-      if (kDebugMode) {
-        print('[Debug] CreateTenantScreen: Form tidak valid atau profile null.');
-      }
-      if (_profile == null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Error: Data profil pengguna tidak ditemukan.')),
-        );
-      }
-      return;
-    }
+    // 1. Validasi Form
+    if (!_formKey.currentState!.validate()) return;
+    // Pastikan _profile atau widget.args valid
+    final currentProfile = widget.args?.profile;
+    if (currentProfile == null) return;
 
     setState(() => _isLoading = true);
     HapticFeedback.lightImpact();
-    if (kDebugMode) print('[Debug] CreateTenantScreen: Memulai _saveTenant()...');
 
     try {
-      // 2. Panggil API Create Tenant
-      final Tenant? newTenant = await _coreService.createTenant(
-        _namaTokoController.text,
-        _alamatController.text.isNotEmpty ? _alamatController.text : null,
+      // 2. Panggil API Create Tenant MANUAL
+      // Kita akses instance dio dari service agar bisa menangkap response full (termasuk tokens)
+      final response = await _coreService.dio.post(
+        '/api/tenant',
+        data: {
+          'namaToko': _namaTokoController.text,
+          'alamat': _alamatController.text.isNotEmpty ? _alamatController.text : null,
+          'status': 'aktif',
+        },
       );
 
-      if (newTenant != null) {
-        if (kDebugMode) print('[Debug] CreateTenantScreen: Tenant dibuat. Memulai update profil...');
+      // 3. Tangkap Response & Token Baru
+      final data = response.data; // Dio otomatis decode JSON
 
-        // 3. Update Profile dengan Tenant ID (Workaround Backend)
-        _profile!.tenantID = newTenant.id;
-        final Akun updatedProfile = await _authService.updateProfile(_profile!);
+      // Parse data tenant
+      final tenantData = Tenant.fromJson(data['data']);
 
-        if (kDebugMode) print('[Debug] CreateTenantScreen: Workaround sukses. Navigasi ke /create_owner');
+      // Ambil Token Baru yang mengandung TenantID (CRITICAL STEP)
+      final tokens = data['tokens'];
 
-        if (mounted) {
-          // 4. Navigasi ke Create Owner Screen
-          Navigator.of(context).pushReplacement(
-            PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) =>
-                  CreateOwnerScreen(
-                    args: CreateOwnerArguments(
-                      profile: updatedProfile,
-                      tenant: newTenant,
-                    ),
-                    isNewTenantSetup: true, // Menandakan ini setup awal
-                  ),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
-                return FadeTransition(opacity: animation, child: child);
-              },
-              transitionDuration: const Duration(milliseconds: 300),
-            ),
-          );
+      // 4. Swap Token di Storage (Simpan Token Baru)
+      if (tokens != null) {
+        // Pastikan import: import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+        const storage = FlutterSecureStorage();
+
+        final newAccess = tokens['accessToken'];
+        final newRefresh = tokens['refreshToken'];
+
+        if (newAccess != null) {
+          await storage.write(key: 'access_token', value: newAccess);
         }
+        if (newRefresh != null) {
+          await storage.write(key: 'refresh_token', value: newRefresh);
+        }
+
+        Log.i('CreateTenant', '🔄 Token SWAP Berhasil. Context Tenant tersimpan.');
       } else {
-        throw Exception('Gagal membuat tenant (API mengembalikan null).');
+        throw Exception("Backend tidak mengembalikan token baru. Hubungi developer.");
       }
-    } catch (e) {
-      HapticFeedback.heavyImpact();
-      if (kDebugMode) print('[Debug] CreateTenantScreen: Error: $e');
+
+      // 5. Navigasi ke Setup Owner
+      // Token di storage sudah baru, jadi screen berikutnya aman dari Error 403
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Gagal memproses data: ${e.toString()}'),
-              backgroundColor: Colors.red),
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder(
+            pageBuilder: (context, animation, secondaryAnimation) =>
+                CreateOwnerScreen(
+                  args: CreateOwnerArguments(
+                    profile: currentProfile,
+                    tenant: tenantData,
+                  ),
+                ),
+            transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              return FadeTransition(opacity: animation, child: child);
+            },
+          ),
         );
       }
+    } catch (e) {
+      Log.e('CreateTenant', 'Gagal membuat toko', error: e);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal membuat toko: ${e.toString()}')),
+      );
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -200,7 +206,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
                   activeIndex: 0, // Index 0 = Langkah Pertama
                   barThickness: 4,
                 ),
-              ).animate().fadeIn(delay: 200.ms),
+              ),
 
               const SizedBox(height: 32),
 
@@ -211,7 +217,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
                   fontWeight: FontWeight.w600,
                   color: theme.colorScheme.primary,
                 ),
-              ).animate().fadeIn(delay: 300.ms).slideX(begin: -0.1),
+              ),
 
               const SizedBox(height: 8),
               Text(
@@ -219,7 +225,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
                 style: theme.textTheme.titleLarge?.copyWith(
                   color: theme.colorScheme.secondary,
                 ),
-              ).animate().fadeIn(delay: 400.ms).slideX(begin: -0.1),
+              ),
 
               const SizedBox(height: 32),
 
@@ -246,7 +252,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
                       ),
                       validator: (value) =>
                       value!.isEmpty ? 'Nama Toko wajib diisi' : null,
-                    ).animate().fadeIn(delay: 500.ms, duration: 400.ms),
+                    ),
 
                     const SizedBox(height: 20),
 
@@ -265,7 +271,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
                         fillColor: Colors.grey.withOpacity(0.05),
                       ),
                       maxLines: 3,
-                    ).animate().fadeIn(delay: 600.ms, duration: 400.ms),
+                    ),
 
                     const SizedBox(height: 40),
 
@@ -303,7 +309,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
                           const Icon(Icons.arrow_forward_rounded, size: 20, color: Colors.white),
                         ],
                       ),
-                    ).animate().fadeIn(delay: 700.ms).slideY(begin: 0.2),
+                    ),
                   ],
                 ),
               ),

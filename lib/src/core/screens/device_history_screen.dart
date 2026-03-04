@@ -9,8 +9,7 @@ class DeviceHistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sortedHistory = List<DeviceHistoryItem>.from(history)
-      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final sortedHistory = List<DeviceHistoryItem>.from(history);
 
     return Scaffold(
       appBar: AppBar(
@@ -25,7 +24,7 @@ class DeviceHistoryScreen extends StatelessWidget {
           final item = sortedHistory[index];
 
           // Parsing string dari database (UTC) dan ubah ke Waktu Lokal HP
-          final localTimestamp = DateTime.parse(item.timestamp).toLocal();
+          final localTimestamp = DateTime.parse(item.timestamp as String).toLocal();
 
           // Buat format yang Anda inginkan
           final formattedDate = DateFormat('E, d MMM yyyy HH:mm:ss ZZZZ', 'id_ID')

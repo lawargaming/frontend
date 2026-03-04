@@ -1,9 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:produk_coba_coba/services/booking_service.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/aset.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/tipe_aset.dart';
+import 'package:shimmer/shimmer.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 
 class AsetListTab extends StatefulWidget {
   final String tenantID;
@@ -84,7 +87,7 @@ class _AsetListTabState extends State<AsetListTab> {
       fillColor: const Color(0xFFF1F3F5),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+      labelStyle: AppTextStyles.poppinsGrey11.copyWith(color: Colors.grey[600]),
     );
 
     showDialog(
@@ -109,7 +112,7 @@ class _AsetListTabState extends State<AsetListTab> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(isEdit ? "Edit Aset" : "Tambah Aset", style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: textPrimary)),
+                            Text(isEdit ? "Edit Aset" : "Tambah Aset", style: AppTextStyles.heading1.copyWith(fontSize: 20.0, color: textPrimary)),
                             IconButton(
                               icon: const Icon(Icons.close),
                               onPressed: () => Navigator.pop(context),
@@ -122,7 +125,7 @@ class _AsetListTabState extends State<AsetListTab> {
                         TextField(
                           controller: nameCtrl,
                           decoration: inputDecor.copyWith(labelText: "Nama Aset (cth: Meja 01)"),
-                          style: GoogleFonts.poppins(color: textPrimary),
+                          style: AppTextStyles.bodyLarge.copyWith(color: textPrimary),
                         ),
                         const SizedBox(height: 16),
 
@@ -192,7 +195,7 @@ class _AsetListTabState extends State<AsetListTab> {
                                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                     elevation: 0,
                                   ),
-                                  child: Text(isEdit ? "Simpan" : "Tambah", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                                  child: Text(isEdit ? "Simpan" : "Tambah", style: AppTextStyles.w600_13),
                                 ),
                               ),
                             ),
@@ -209,38 +212,51 @@ class _AsetListTabState extends State<AsetListTab> {
   }
 
   // --- CONFIRM DELETE (Peringatan) ---
-  void _confirmDelete(Aset aset) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.red),
-            const SizedBox(width: 8),
-            Text("Hapus Aset?", style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Text("Anda yakin ingin menghapus '${aset.namaAset}'?\nData yang dihapus tidak dapat dikembalikan.", style: GoogleFonts.poppins()),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Batal", style: TextStyle(color: Colors.grey))),
-          ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
-              onPressed: () async {
-                Navigator.pop(ctx);
-                await _service.deleteAset(aset.id!, widget.tenantID);                if (mounted) _loadData();
-              },
-              child: const Text("Ya, Hapus")
+  void _confirmDelete(Aset aset) async {
+    final confirmed = await AppOverlayDialog.showConfirm(
+      context,
+      title: 'Hapus Aset?',
+      message: "Anda yakin ingin menghapus '${aset.namaAset}'?\nData yang dihapus tidak dapat dikembalikan.",
+      confirmText: 'Ya, Hapus',
+      cancelText: 'Batal',
+    );
+    if (confirmed && aset.id != null) {
+      await _service.deleteAset(aset.id!, widget.tenantID);
+      if (mounted) _loadData();
+    }
+  }
+
+  Widget _buildShimmerLoad() {
+    return Container(
+      color: cardBgColor,
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        decoration: BoxDecoration(color: scaffoldBg, borderRadius: BorderRadius.circular(24)),
+        padding: const EdgeInsets.all(24),
+        child: Shimmer.fromColors(
+          baseColor: Colors.grey[800]!,
+          highlightColor: Colors.grey[700]!,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(height: 30, width: 200, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), margin: const EdgeInsets.only(bottom: 24)),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: 6,
+                  separatorBuilder: (_, __) => const SizedBox(height: 16),
+                  itemBuilder: (_, __) => Container(height: 70, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12))),
+                ),
+              )
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator(color: Colors.white));
+    if (_isLoading) return _buildShimmerLoad();
 
     return Container(
       color:  cardBgColor, // Background Gelap Utama (Di luar container rounded)
@@ -251,13 +267,6 @@ class _AsetListTabState extends State<AsetListTab> {
         decoration: BoxDecoration(
           color: scaffoldBg, // Putih/Abu Terang
           borderRadius: BorderRadius.circular(24), // Radius Besar agar Rounded
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
         ),
         child: Column(
             children: [
@@ -270,7 +279,7 @@ class _AsetListTabState extends State<AsetListTab> {
                     Expanded(
                       child: Text(
                         "Daftar Aset",
-                        style: GoogleFonts.poppins(color: cardBgColor, fontSize: 20, fontWeight: FontWeight.w700),
+                        style: AppTextStyles.bodyLarge.copyWith(color: cardBgColor, fontSize: 20, fontWeight: FontWeight.w700),
                         overflow: TextOverflow.ellipsis, // Potong teks jika kepanjangan
                       ),
                     ),
@@ -286,7 +295,7 @@ class _AsetListTabState extends State<AsetListTab> {
                         elevation: 0,
                         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                        textStyle: AppTextStyles.w600_13,
                       ),
                     ),
                   ],
@@ -298,7 +307,7 @@ class _AsetListTabState extends State<AsetListTab> {
               // --- GRID CONTENT (OPTIMIZED) ---
               Expanded(
                 child: _asets.isEmpty
-                    ? Center(child: Text("Belum ada aset terdaftar.", style: GoogleFonts.poppins(color: Colors.grey)))
+                    ? Center(child: Text("Belum ada aset terdaftar.", style: AppTextStyles.poppinsGrey11))
                     : LayoutBuilder(
                   builder: (context, constraints) {
                     final double width = constraints.maxWidth;
@@ -367,9 +376,6 @@ class _AsetListTabState extends State<AsetListTab> {
         decoration: BoxDecoration(
             color: cardBgColor,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))
-            ],
             border: Border.all(color: const Color(0xFFE9ECEF), width: 1.5)
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -396,21 +402,16 @@ class _AsetListTabState extends State<AsetListTab> {
                 children: [
                   Text(
                     aset.namaAset,
-                    style: GoogleFonts.poppins(
-                        color: textPrimary,
+                    style: AppTextStyles.bodyLarge.copyWith(color: textPrimary,
                         fontSize: 14,
-                        fontWeight: FontWeight.bold
-                    ),
+                        fontWeight: FontWeight.bold),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis, // Potong teks jika kepanjangan
                   ),
                   const SizedBox(height: 2),
                   Text(
                     _getNamaTipe(aset.tipeAsetID),
-                    style: GoogleFonts.poppins(
-                        color: textSecondary,
-                        fontSize: 11
-                    ),
+                    style: AppTextStyles.bodyLarge.copyWith(fontSize: 11.0, color: textSecondary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis, // Potong teks jika kepanjangan
                   ),
@@ -429,12 +430,10 @@ class _AsetListTabState extends State<AsetListTab> {
               ),
               child: Text(
                 aset.status.toLowerCase(),
-                style: GoogleFonts.poppins(
-                    color: badgeText,
+                style: AppTextStyles.bodyLarge.copyWith(color: badgeText,
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
-                    letterSpacing: 0.3
-                ),
+                    letterSpacing: 0.3),
               ),
             )
           ],

@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:data_table_2/data_table_2.dart';
 import 'package:gap/gap.dart';
@@ -48,13 +48,14 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
   final Map<String, Pelanggan> _pelangganMap = {};
   final Map<String, Aset> _asetMap = {};
 
-  final TextEditingController _searchCtrl = TextEditingController();
-
-  // Colors Palette
-  final Color _bgScaffold = const Color(0xFFF4F7FE); // Background Luar (Soft Blue-Grey)
-  final Color _primaryText = const Color(0xFF1B254B);
-  final Color _secondaryText = const Color(0xFFA3AED0);
-  final Color _accentColor = const Color(0xFF4318FF);
+  // Colors Palette (Dark Theme from Mockup)
+  final Color _bgScaffold = Colors.white; // Background Luar Dashboard
+  final Color _cardBg = const Color(0xFF424242); // Background Kartu Gelap (Slightly lighter than header)
+  final Color _tableHeaderBg = const Color(0xFF2B2B2B); // Header tabel lebih gelap
+  final Color _primaryText = Colors.white;
+  final Color _secondaryText = const Color(0xFFE0E0E0);
+  final Color _dividerColor = const Color(0xFFE0E0E0); // Garis putih pembatas
+  final Color _accentColor = Colors.white;
 
   @override
   void initState() {
@@ -62,44 +63,29 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
     _loadData();
   }
 
-  void _filterData(String query) {
-    if (query.isEmpty) {
-      setState(() => _filteredBookings = _allBookings);
-      return;
-    }
-    final lowerQuery = query.toLowerCase();
-    setState(() {
-      _filteredBookings = _allBookings.where((b) {
-        final pelangganName = _pelangganMap[b.id]?.namaPelanggan.toLowerCase() ?? "";
-        final asetName = _asetMap[b.asetID]?.namaAset.toLowerCase() ?? "";
-        return pelangganName.contains(lowerQuery) || asetName.contains(lowerQuery);
-      }).toList();
-    });
+  @override
+  void dispose() {
+    super.dispose();
   }
+
+
 
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      await Future.delayed(const Duration(milliseconds: 600));
+      // Dihapus 600ms delay agar data dari cache / local isolate bisa ter-render instant (0ms)
 
       final results = await Future.wait([
-        _service.getBooking(widget.tenantID),
+        _service.getBooking(widget.tenantID, date: widget.selectedDate), // [OPTIMIZED] Server-Side Date Filtering
         _service.getAset(widget.tenantID),
       ]);
 
-      final allBookings = results[0] as List<SesiBooking>;
+      final filtered = results[0] as List<SesiBooking>;
       final allAsets = results[1] as List<Aset>;
 
       for (var aset in allAsets) {
         if (aset.id != null) _asetMap[aset.id!] = aset;
       }
-
-      final filtered = allBookings.where((b) {
-        final startLocal = b.waktuMulai.toLocal();
-        return startLocal.year == widget.selectedDate.year &&
-            startLocal.month == widget.selectedDate.month &&
-            startLocal.day == widget.selectedDate.day;
-      }).toList();
 
       filtered.sort((a, b) => b.waktuMulai.compareTo(a.waktuMulai));
 
@@ -285,7 +271,7 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
   }
 
   // ===========================================================================
-  // UI BUILD (REVISED: WITH OUTER MARGIN & FLOATING CARD)
+  // UI BUILD 
   // ===========================================================================
 
   @override
@@ -294,70 +280,30 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
       builder: (context, constraints) {
         final bool isMobile = constraints.maxWidth < 800;
 
-        // [FIX] Mengembalikan struktur Container -> Padding (16) -> Card
-        // Ini menciptakan efek gap dan floating seperti di TarifListTab
         return Container(
-          color: _bgScaffold, // Background Luar (misal F4F7FE)
-          padding: const EdgeInsets.all(16), // Outer Gap (margin luar)
+          color: _bgScaffold, // Outer gap color
+          padding: const EdgeInsets.all(24), // Margin luar
           child: Container(
             decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(24), // Rounded besar seperti referensi
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05), // Shadow halus
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  )
-                ]
+                color: _cardBg, // Dark background
+                borderRadius: BorderRadius.circular(16), 
+                border: Border.all(color: _dividerColor, width: 1),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // --- HEADER SECTION (Padding Internal) ---
+                // --- HEADER SECTION ---
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16), // Padding header proporsional
-                  child: isMobile
-                      ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text("Riwayat Sesi", style: GoogleFonts.dmSans(color: _primaryText, fontSize: 18, fontWeight: FontWeight.bold)),
-                          Text("${_filteredBookings.length} Transaksi", style: GoogleFonts.dmSans(color: _secondaryText, fontSize: 12)),
-                        ],
-                      ),
-                      const Gap(16),
-                      Row(
-                        children: [
-                          Expanded(child: _buildSearchField()),
-                          const Gap(8),
-                          _buildExportMenu(),
-                        ],
-                      )
-                    ],
-                  )
-                      : Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text("Riwayat Sesi", style: GoogleFonts.dmSans(color: _primaryText, fontSize: 20, fontWeight: FontWeight.bold)),
-                            Text("${_filteredBookings.length} Transaksi ditemukan", style: GoogleFonts.dmSans(color: _secondaryText, fontSize: 13)),
-                          ],
-                        ),
-                      ),
-                      _buildSearchField(),
-                      const Gap(12),
-                      _buildExportMenu(),
+                       Text("Riwayat Sesi", style: AppTextStyles.bodyLarge.copyWith(color: _primaryText, fontSize: 20, fontWeight: FontWeight.bold)),
+                       _buildExportButton(),
                     ],
                   ),
                 ),
-
-                const Divider(height: 1, color: Color(0xFFF1F3F5)),
 
                 // --- CONTENT LIST ---
                 Expanded(
@@ -379,48 +325,15 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
 
   // --- WIDGET KOMPONEN ---
 
-  Widget _buildSearchField() {
-    return Container(
-      height: 40,
-      constraints: const BoxConstraints(maxWidth: 250),
-      decoration: BoxDecoration(color: const Color(0xFFF4F7FE), borderRadius: BorderRadius.circular(50)),
-      child: TextField(
-        controller: _searchCtrl,
-        onChanged: _filterData,
-        style: GoogleFonts.dmSans(fontSize: 13),
-        decoration: InputDecoration(
-            hintText: "Cari...",
-            hintStyle: TextStyle(color: Colors.grey[400], fontSize: 13),
-            prefixIcon: Icon(Icons.search_rounded, size: 18, color: Colors.grey[400]),
-            border: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(vertical: 10)
-        ),
-      ),
-    );
-  }
+  // _searchField removed to match mockup
 
-  Widget _buildExportMenu() {
-    return PopupMenuButton<String>(
-      icon: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(color: _accentColor.withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-        child: Icon(Icons.file_download_outlined, color: _accentColor, size: 20),
+  Widget _buildExportButton() {
+    return InkWell(
+      onTap: _exportCSV,
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Text("Export CSV", style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)),
       ),
-      tooltip: "Export Data",
-      onSelected: (value) {
-        if (value == 'csv') _exportCSV();
-        if (value == 'pdf') _printDailyReport();
-      },
-      itemBuilder: (context) => [
-        const PopupMenuItem(
-          value: 'csv',
-          child: Row(children: [Icon(Icons.table_chart_outlined, size: 18, color: Colors.green), SizedBox(width: 10), Text("Export Excel (CSV)")]),
-        ),
-        const PopupMenuItem(
-          value: 'pdf',
-          child: Row(children: [Icon(Icons.picture_as_pdf_outlined, size: 18, color: Colors.red), SizedBox(width: 10), Text("Cetak Laporan PDF")]),
-        ),
-      ],
     );
   }
 
@@ -446,80 +359,75 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
 
   // --- DESKTOP TABLE ---
   Widget _buildDesktopTable() {
-    final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp. ', decimalDigits: 2);
+    final DateFormat formatterObj = DateFormat('dd MMMM yyyy', 'id_ID');
 
-    return DataTable2(
-      columnSpacing: 12,
-      horizontalMargin: 24, // Margin tabel agar tidak mepet
-      minWidth: 900,
-      headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-      headingTextStyle: GoogleFonts.dmSans(color: _secondaryText, fontSize: 12, fontWeight: FontWeight.bold),
-      dataRowColor: WidgetStateProperty.all(Colors.white),
-      dividerThickness: 0.5,
-
-      columns: const [
-        DataColumn2(label: Text('WAKTU'), size: ColumnSize.S),
-        DataColumn2(label: Text('PELANGGAN'), size: ColumnSize.L),
-        DataColumn2(label: Text('ASET / UNIT'), size: ColumnSize.M),
-        DataColumn2(label: Text('DURASI'), size: ColumnSize.S),
-        DataColumn2(label: Text('TOTAL'), size: ColumnSize.M, numeric: true),
-        DataColumn2(label: Text('STATUS'), size: ColumnSize.S),
-        DataColumn2(label: Text('AKSI'), size: ColumnSize.S),
-      ],
-
-      rows: _filteredBookings.map((b) {
-        final pelanggan = _pelangganMap[b.id];
-        final namaPelanggan = pelanggan?.namaPelanggan ?? "Memuat...";
-        final asetObj = _asetMap[b.asetID];
-        final namaAset = asetObj?.namaAset ?? "-";
-        final localStart = b.waktuMulai.toLocal();
-
-        return DataRow(
-          cells: [
-            DataCell(Text(DateFormat('HH:mm').format(localStart), style: GoogleFonts.dmSans(color: _primaryText, fontWeight: FontWeight.w600))),
-
-            DataCell(Row(
-              children: [
-                CircleAvatar(
-                  radius: 14,
-                  backgroundColor: _accentColor.withOpacity(0.1),
-                  child: Text(namaPelanggan.isNotEmpty ? namaPelanggan[0] : 'U',
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: _accentColor)),
-                ),
-                const SizedBox(width: 10),
-                Text(namaPelanggan, style: GoogleFonts.dmSans(color: _primaryText, fontWeight: FontWeight.w500)),
-              ],
-            )),
-
-            DataCell(Text(namaAset, style: GoogleFonts.dmSans(color: _secondaryText))),
-
-            DataCell(Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(6)),
-              child: Text("${b.durasiMenit ?? '-'}m", style: GoogleFonts.dmSans(fontSize: 11, color: Colors.grey[700])),
-            )),
-
-            DataCell(Text(currency.format(b.totalBiaya ?? 0), style: GoogleFonts.dmSans(color: const Color(0xFF10B981), fontWeight: FontWeight.bold))),
-
-            DataCell(_buildStatusBadge(b.status)),
-
-            DataCell(IconButton(
-              icon: const Icon(Icons.print_rounded, size: 18, color: Colors.grey),
-              onPressed: () => _printInvoice(b),
-              tooltip: "Cetak Struk",
-            )),
-          ],
-        );
-      }).toList(),
+    return Padding(
+      padding: const EdgeInsets.only(left: 24, right: 24, bottom: 24),
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border.all(color: _dividerColor, width: 1.5),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        clipBehavior: Clip.antiAlias, // Clips table edges neatly into rounded border
+        child: Theme(
+          data: Theme.of(context).copyWith(
+            dividerColor: _dividerColor, // Tabel Line Warna terang
+          ),
+          child: DataTable2(
+            columnSpacing: 12,
+            horizontalMargin: 24, 
+            minWidth: 900,
+            headingRowColor: WidgetStateProperty.all(_tableHeaderBg),
+            headingTextStyle: AppTextStyles.bodyLarge.copyWith(color: _primaryText, fontSize: 13, fontWeight: FontWeight.bold),
+            dataRowColor: WidgetStateProperty.all(_cardBg),
+            dividerThickness: 1.5,
+      
+        columns: const [
+          DataColumn2(label: Center(child: Text('Tanggal')), size: ColumnSize.L),
+          DataColumn2(label: Center(child: Text('Pelanggan')), size: ColumnSize.L),
+          DataColumn2(label: Center(child: Text('Aset')), size: ColumnSize.L),
+          DataColumn2(label: Center(child: Text('Durasi')), size: ColumnSize.S),
+          DataColumn2(label: Center(child: Text('Total')), size: ColumnSize.M),
+          DataColumn2(label: Center(child: Text('Status')), size: ColumnSize.S),
+        ],
+      
+        rows: _filteredBookings.map((b) {
+          final pelanggan = _pelangganMap[b.id];
+          final namaPelanggan = pelanggan?.namaPelanggan ?? "Memuat...";
+          final asetObj = _asetMap[b.asetID];
+          final namaAset = asetObj?.namaAset ?? "-";
+          
+          final localStart = b.waktuMulai.toLocal();
+          final formattedDate = formatterObj.format(localStart); 
+          
+          final int duration = b.durasiMenit ?? 0;
+          final String durasiString = (duration > 0 && duration % 60 == 0) ? "${duration ~/ 60} Jam" : "${duration} Menit";
+      
+          return DataRow(
+            cells: [
+              DataCell(Center(child: Text(formattedDate, style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)))),
+              DataCell(Center(child: Text(namaPelanggan, style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)))),
+              DataCell(Center(child: Text(namaAset, style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)))),
+              DataCell(Center(child: Text(durasiString, style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)))),
+              DataCell(Center(child: Text(currency.format(b.totalBiaya ?? 0), style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)))),
+              DataCell(Center(child: _buildStatusBadge(b.status))),
+            ],
+          );
+        }).toList(),
+      ),
+      ),
+     ),
     );
   }
 
   // --- MOBILE LIST ---
   Widget _buildMobileList() {
-    final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
+    final currency = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp. ', decimalDigits: 2);
+    final DateFormat formatterObj = DateFormat('dd MMMM yyyy HH:mm', 'id_ID');
 
     return ListView.separated(
-      padding: const EdgeInsets.all(24), // Padding dalam container card
+      padding: const EdgeInsets.all(24), 
       itemCount: _filteredBookings.length,
       separatorBuilder: (_, __) => const SizedBox(height: 16),
       itemBuilder: (context, index) {
@@ -528,62 +436,51 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
         final namaPelanggan = pelanggan?.namaPelanggan ?? "Memuat...";
         final asetObj = _asetMap[b.asetID];
         final namaAset = asetObj?.namaAset ?? "-";
+        
         final localStart = b.waktuMulai.toLocal();
+        final formattedDate = formatterObj.format(localStart); 
+        
+        final int duration = b.durasiMenit ?? 0;
+        final String durasiString = (duration > 0 && duration % 60 == 0) ? "${duration ~/ 60} Jam" : "${duration} Menit";
 
         return Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: _cardBg,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.grey[200]!), // Flat border with internal padding
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 5, offset: const Offset(0, 2))],
+            border: Border.all(color: _dividerColor), // Flat dark border
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(color: const Color(0xFFF4F7FE), borderRadius: BorderRadius.circular(12)),
-                        child: Icon(Icons.person_rounded, size: 20, color: _accentColor),
-                      ),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(namaPelanggan, style: GoogleFonts.dmSans(color: _primaryText, fontWeight: FontWeight.bold, fontSize: 14)),
-                          Text(namaAset, style: GoogleFonts.dmSans(color: _secondaryText, fontSize: 12)),
-                        ],
-                      ),
-                    ],
+                  Expanded(
+                    child: Text(formattedDate, style: AppTextStyles.heading1.copyWith(color: _primaryText, fontSize: 14.0)),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.print, size: 20, color: Colors.grey),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    icon: const Icon(Icons.print_rounded, size: 20, color: Colors.white54),
                     onPressed: () => _printInvoice(b),
                   )
                 ],
               ),
+              const SizedBox(height: 8),
+              Text("$namaPelanggan • $namaAset", style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)),
               const SizedBox(height: 12),
-              const Divider(height: 1, color: Color(0xFFF1F3F5)),
+              Divider(height: 1, color: _dividerColor),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.access_time_filled_rounded, size: 14, color: _secondaryText),
-                      const SizedBox(width: 6),
-                      Text("${DateFormat('HH:mm').format(localStart)} • ${b.durasiMenit}m",
-                          style: GoogleFonts.dmSans(color: _secondaryText, fontSize: 12, fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-                  Text(currency.format(b.totalBiaya ?? 0),
-                      style: GoogleFonts.dmSans(color: const Color(0xFF10B981), fontWeight: FontWeight.bold, fontSize: 14)),
+                   Text("Durasi: $durasiString", style: AppTextStyles.bodyLarge.copyWith(fontSize: 13.0, color: _secondaryText)),
+                   Text(currency.format(b.totalBiaya ?? 0), style: AppTextStyles.heading1.copyWith(color: _primaryText, fontSize: 14.0)),
                 ],
-              )
+              ),
+              const SizedBox(height: 12),
+              _buildStatusBadge(b.status),
             ],
           ),
         );
@@ -608,24 +505,32 @@ class _RiwayatSesiTabState extends State<RiwayatSesiTab> {
 
   Widget _buildStatusBadge(String status) {
     Color bg;
-    Color text;
+    Color text = Colors.white;
     String label = status.toUpperCase();
 
+    // Map the status to Mockup styles
     switch (status.toLowerCase()) {
       case 'aktif':
-        bg = const Color(0xFFE0F2FE); text = const Color(0xFF0284C7); break;
+        bg = const Color(0xFFC0CA33); // Yellow (PARTIAL approx)
+        label = "PARTIAL"; // Forcing label to match mockup style 
+        break;
       case 'selesai':
-        bg = const Color(0xFFDCFCE7); text = const Color(0xFF16A34A); break;
+        bg = const Color(0xFF2E7D32); // Green (PAID approx)
+        label = "PAID";
+        break;
       case 'batal':
-        bg = const Color(0xFFFEE2E2); text = const Color(0xFFDC2626); break;
+      case 'unpaid':
+        bg = const Color(0xFFB71C1C); // Red (UNPAID approx)
+        label = "UNPAID";
+        break;
       default:
-        bg = const Color(0xFFF1F5F9); text = const Color(0xFF64748B);
+        bg = const Color(0xFF555555); // Fallback
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
-      child: Text(label, style: GoogleFonts.dmSans(color: text, fontSize: 10, fontWeight: FontWeight.bold)),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      child: Text(label, style: AppTextStyles.bodyLarge.copyWith(color: text, fontSize: 12, fontWeight: FontWeight.bold)),
     );
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 
 // Services
 import 'package:produk_coba_coba/services/auth_service.dart';
@@ -246,18 +247,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       'Selamat Datang',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface,
-                      ),
+                      style: AppTextStyles.heading1.copyWith(fontSize: 24.0, color: theme.colorScheme.onSurface),
                     ),
                     Text(
                       'Masuk untuk mengelola bisnis Anda',
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        color: theme.colorScheme.onSurface.withOpacity(0.6),
+                      style: AppTextStyles.bodyLarge.copyWith(fontSize: 14.0, color: theme.colorScheme.onSurface.withOpacity(0.6),
                       ),
                     ),
                     const SizedBox(height: 40),
@@ -316,7 +311,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         child: Text(
                           'MASUK SEKARANG',
-                          style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 16),
+                          style: AppTextStyles.w600_16,
                         ),
                       ),
 

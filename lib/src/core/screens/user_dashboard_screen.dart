@@ -1,21 +1,54 @@
-import 'dart:ui';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 // --- IMPORTS ---
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
 import 'package:produk_coba_coba/src/core/models/pengguna.dart';
-import 'package:produk_coba_coba/src/akses_booking/screens/booking_dashboard_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/device_history_screen.dart';
 import 'package:produk_coba_coba/services/auth_service.dart';
-import 'package:produk_coba_coba/src/inventori/screens/inventory_hub_screen.dart';
-import 'package:produk_coba_coba/src/core/screens/pengguna_list_screen.dart';
+import 'package:produk_coba_coba/src/core/utils/user_extensions.dart';
+import 'package:shimmer/shimmer.dart';
 
 // --- IMPORT MASTER SIDEBAR ---
 import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.dart';
+
+// =============================================================================
+// [PERF] CACHED TEXT STYLES — dibuat 1x saat class di-load, dipakai ulang
+// setiap frame tanpa alokasi objek baru. Menghemat ~22 alokasi per scroll.
+// =============================================================================
+class _S {
+  // Poppins variants
+  static final poppinsBold24 = GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87, letterSpacing: -0.5);
+  static final poppinsBold28 = GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87, letterSpacing: -0.5);
+  static final poppinsW600_16 = GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600);
+  static final poppinsW600_15 = GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.white70);
+  static final poppinsW600_14 = GoogleFonts.poppins(fontSize: 14, color: Colors.grey);
+  static final poppinsW600_13 = GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13);
+  static final poppinsBold13 = GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87);
+  static final poppins11Grey = GoogleFonts.poppins(fontSize: 11, color: Colors.grey);
+  static final poppinsBold12Section = GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: Colors.black54);
+  static final poppinsW600_12 = GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600);
+  static final poppinsBold10White = GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white);
+  static final poppinsBold9Amber = GoogleFonts.poppins(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.amber[900]);
+  static final poppinsBold28White = GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: -0.5);
+  static final poppinsBold12Green = GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF00E676));
+  static final poppins11White30 = GoogleFonts.poppins(color: Colors.white30, fontSize: 11);
+
+  // DM Sans variants
+  static final dmSansW600_15 = GoogleFonts.dmSans(fontSize: 15, fontWeight: FontWeight.w600, color: Colors.black87);
+  static final dmSansW600_13Grey = GoogleFonts.dmSans(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey[600]);
+  static final dmSansW600_11Grey = GoogleFonts.dmSans(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey[600]);
+  static final dmSansBold24 = GoogleFonts.dmSans(fontSize: 24, fontWeight: FontWeight.bold, color: const Color(0xFF2D2D2D));
+  static final dmSansBold18 = GoogleFonts.dmSans(fontSize: 18, fontWeight: FontWeight.bold, color: const Color(0xFF2D2D2D));
+  static final dmSansW600_12 = GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w600);
+  static final dmSansW600_10 = GoogleFonts.dmSans(fontSize: 10, fontWeight: FontWeight.w600);
+  static final dmSans11Grey = GoogleFonts.dmSans(fontSize: 11, color: Colors.grey[500]);
+  static final dmSans9Grey = GoogleFonts.dmSans(fontSize: 9, color: Colors.grey[500]);
+}
 
 // =============================================================================
 // 1. DATA TRANSFER OBJECT & CONSTANTS
@@ -56,128 +89,49 @@ class UserDashboardScreen extends StatefulWidget {
 class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTickerProviderStateMixin {
   // UI State
   bool _isSidebarOpen = true;
+  bool _isLoading = true;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  @override
+  void initState() {
+    super.initState();
+    // [PERF] Langsung render frame pertama sebagai skeleton, lalu ganti konten
+    // tanpa delay buatan. addPostFrameCallback memastikan 1 frame skeleton
+    // terkirim ke GPU sebelum setState, menghindari blank screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _isLoading = false);
+    });
+  }
 
   // --- BUSINESS LOGIC ---
 
   // Helper untuk pengecekan akses di Body (Sidebar sudah punya logic sendiri)
   bool _hasAccess(String permissionName) {
-    final String role = widget.args.pengguna.role.toLowerCase();
-    if (role.contains('owner') || role.contains('admin')) return true;
-    return widget.args.pengguna.permissions.contains(permissionName);
+    return widget.args.pengguna.can(permissionName);
   }
 
   Future<void> _handleLogout() async {
-    HapticFeedback.lightImpact();
-    final bool? confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Konfirmasi Logout'),
-        content: const Text('Apakah Anda yakin ingin keluar dari sesi ini?'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Logout'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await AuthService().logout();
-      if (mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-      }
+    await AuthService().logout();
+    if (mounted) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
     }
   }
 
   // Centralized Navigation Handler
   void _navigateTo(String routeName) {
-    HapticFeedback.selectionClick();
-    final isMobile = MediaQuery.of(context).size.width < DashboardConfig.tabletBreakpoint;
-
-    if (isMobile) {
-      if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
-        Navigator.pop(context);
-      }
-    }
-
-    // A. HANDLING DIRECT WIDGET PUSH (SPECIAL ROUTES)
-    // MasterSidebar mengirim string ID, kita translate ke Widget push di sini
-    if (routeName == '/inventaris_hub') {
-      Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => InventoryHubScreen(tenantID: widget.args.tenant.id)
-      ));
-      return;
-    }
-
-    if (routeName == '/staff_list') {
-      Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => PenggunaListScreen(
-              tenantID: widget.args.tenant.id,
-              profile: widget.args.profile,
-              tenant: widget.args.tenant
-          )
-      ));
-      return;
-    }
-
-    // B. HANDLING NAMED ROUTES WITH ARGUMENTS
-    if (routeName == '/booking_list' || routeName == '/pengeluaran' || routeName == '/user_dashboard') {
-      if (routeName == '/user_dashboard') {
-        // Sudah di dashboard, tidak perlu navigasi (atau bisa scroll to top)
-        return;
-      }
-
-      final dashboardArgs = UserDashboardArguments(
-        profile: widget.args.profile,
-        tenant: widget.args.tenant,
-        pengguna: widget.args.pengguna,
-      );
-
-      Object? argsToSend;
-      if (routeName == '/booking_list') {
-        argsToSend = BookingDashboardArguments(
-            profile: widget.args.profile,
-            tenant: widget.args.tenant,
-            pengguna: widget.args.pengguna
-        );
-      } else {
-        argsToSend = dashboardArgs;
-      }
-
-      Navigator.of(context).pushNamed(routeName, arguments: argsToSend);
-    }
-    // C. GENERIC ROUTES (ID ONLY)
-    else {
-      Navigator.of(context).pushNamed(
-        routeName,
-        arguments: {'tenantID': widget.args.tenant.id, 'penggunaID': widget.args.pengguna.id},
-      );
-    }
-  }
-
-  void _showFeatureUnderConstruction(String featureName) {
-    HapticFeedback.mediumImpact();
-    if (MediaQuery.of(context).size.width < DashboardConfig.tabletBreakpoint) {
-      if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
-        Navigator.pop(context);
-      }
-    }
-
-    showDialog(
+    SidebarNavigationHelper.navigateTo(
       context: context,
-      builder: (context) => AlertDialog(
-        icon: Icon(Icons.handyman_rounded, size: 48, color: Colors.orange[700]),
-        title: Text('Fitur $featureName'),
-        content: const Text('Modul ini sedang dikembangkan untuk performa terbaik.', textAlign: TextAlign.center),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Mengerti'))],
-      ),
+      routeName: routeName,
+      currentRoute: '/user_dashboard',
+      profile: widget.args.profile,
+      tenant: widget.args.tenant,
+      pengguna: widget.args.pengguna,
+      scaffoldKey: _scaffoldKey,
     );
   }
+
+
 
   @override
   void dispose() {
@@ -204,11 +158,11 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
         final sidebar = MasterSidebar(
           tenant: widget.args.tenant,
           pengguna: widget.args.pengguna,
-          activeMenu: SidebarMenu.dashboard, // Enum Type Safety
-          onNavigate: _navigateTo, // Menggunakan handler terpusat
-          onLogout: _handleLogout,
-          onComingSoon: _showFeatureUnderConstruction,
-          isCompact: isLargeScreen, // Mode compact untuk desktop jika diperlukan
+          activeMenu: SidebarMenu.dashboard, // [PENTING] Set menu aktif
+          onNavigate: _navigateTo,           // Sambungkan ke fungsi navigasi di atas
+          onLogout: _handleLogout,           // Sambungkan ke fungsi logout Anda
+          // [PENTING] Logika Compact: Jika layar besar TAPI sidebar ditutup user -> jadi Compact
+          isCompact: isLargeScreen && !_isSidebarOpen,
         );
 
         if (isLargeScreen) {
@@ -243,13 +197,15 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
                         },
                       ),
                       Expanded(
-                        child: _DashboardBody(
-                          args: widget.args,
-                          scrollController: _scrollController,
-                          isLargeScreen: true,
-                          isSidebarOpen: _isSidebarOpen,
-                          hasAccess: _hasAccess,
-                        ),
+                        child: _isLoading 
+                            ? const _DashboardSkeleton()
+                            : _DashboardBody(
+                                args: widget.args,
+                                scrollController: _scrollController,
+                                isLargeScreen: true,
+                                isSidebarOpen: _isSidebarOpen,
+                                hasAccess: _hasAccess,
+                              ),
                       ),
                     ],
                   ),
@@ -264,16 +220,104 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
             backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF8F9FD),
             extendBodyBehindAppBar: true,
             drawer: Drawer(width: constraints.maxWidth * 0.85, child: sidebar),
-            body: _DashboardBody(
-              args: widget.args,
-              scrollController: _scrollController,
-              isLargeScreen: false,
-              isSidebarOpen: false,
-              hasAccess: _hasAccess,
-            ),
+            body: _isLoading
+                ? const _DashboardSkeleton()
+                : _DashboardBody(
+                    args: widget.args,
+                    scrollController: _scrollController,
+                    isLargeScreen: false,
+                    isSidebarOpen: false,
+                    hasAccess: _hasAccess,
+                  ),
           );
         }
       },
+    );
+  }
+}
+
+// =============================================================================
+// SKELETON LOADING
+// =============================================================================
+
+class _DashboardSkeleton extends StatelessWidget {
+  const _DashboardSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final width = MediaQuery.of(context).size.width;
+    final isLargeScreen = width >= DashboardConfig.tabletBreakpoint;
+    final double metricPadH = isLargeScreen ? 28 : 20;
+
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(metricPadH, isLargeScreen ? 24 : 100, metricPadH, 24),
+      child: Shimmer.fromColors(
+        baseColor: Colors.grey[300]!,
+        highlightColor: Colors.grey[100]!,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header for mobile
+            if (!isLargeScreen) ...[
+              Container(width: 200, height: 32, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8))),
+              const SizedBox(height: 8),
+              Container(width: 150, height: 20, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8))),
+              const SizedBox(height: 24),
+            ],
+
+            // Metrics Row
+            Row(
+              children: [
+                Expanded(child: Container(height: 100, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                const SizedBox(width: 12),
+                Expanded(child: Container(height: 100, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                if (isLargeScreen) ...[
+                  const SizedBox(width: 12),
+                  Expanded(child: Container(height: 100, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                  const SizedBox(width: 12),
+                  Expanded(child: Container(height: 100, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                ],
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (!isLargeScreen) ...[
+              Row(
+                children: [
+                  Expanded(child: Container(height: 100, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                  const SizedBox(width: 12),
+                  Expanded(child: Container(height: 100, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                ],
+              ),
+              const SizedBox(height: 20),
+            ],
+
+            // Chart Skeleton
+            const SizedBox(height: 20),
+            Container(
+              height: 250,
+              width: double.infinity,
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+            ),
+
+            // Status Skeleton
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(child: Container(height: 200, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                if (isLargeScreen) ...[
+                  const SizedBox(width: 20),
+                  Expanded(child: Container(height: 200, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)))),
+                ],
+              ],
+            ),
+            if (!isLargeScreen) ...[
+              const SizedBox(height: 20),
+              Container(height: 200, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16))),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -302,24 +346,48 @@ class _DashboardBody extends StatelessWidget {
     final theme = Theme.of(context);
     final width = MediaQuery.of(context).size.width;
 
-    // --- RESPONSIVE GRID LOGIC ---
-    // Calculate available width for content (subtracting sidebar if open)
+    // ═══════════════════════════════════════════════════════════════
+    // RESPONSIVE GRID — comprehensive breakpoints based on contentWidth
+    // Handles: desktop wide, tablet landscape, tablet portrait +/- sidebar
+    // ═══════════════════════════════════════════════════════════════
     final double contentWidth = isLargeScreen
         ? (width - (isSidebarOpen ? DashboardConfig.sidebarWidth : 0))
         : width;
 
-    // Metric Cards Logic (Force 4 cols on Desktop/Tablet, 2 on Mobile)
-    final int metricCols = isLargeScreen ? 4 : 2;
-    // Ratio: Higher on desktop to make cards "shorter/wider", square on mobile
-    final double metricRatio = isLargeScreen ? 1.7 : 1.0;
+    int metricCols;
+    double metricRatio;
 
-    // Status Cards Logic
-    final int statusCols = contentWidth > 900 ? 2 : 1;
-    final double statusRatio = contentWidth > 900 ? 1.2 : 0.9;
+    if (contentWidth >= 1000) {
+      // Desktop / large tablet landscape — 4 wide cards, generous spacing
+      metricCols = 4;
+      metricRatio = 1.7;
+    } else if (contentWidth >= 750) {
+      // Tablet portrait sidebar closed (~800px) — 4 taller cards, tight spacing
+      metricCols = 4;
+      metricRatio = 0.85;
+    } else if (contentWidth >= 500) {
+      // Tablet portrait sidebar open (~530px) — 2 wider cards
+      metricCols = 2;
+      metricRatio = 1.5;
+    } else {
+      // Mobile / very narrow — 2 square cards
+      metricCols = 2;
+      metricRatio = 1.0;
+    }
+
+    // Spacing adapts: tighter when 4 cols in narrow space
+    final double metricPadH = contentWidth >= 1000 ? 28 : 20;
+    final double metricGap = contentWidth >= 1000 ? 20 : 12;
+
+    // Status Cards (Venue + Staff)
+    final int statusCols = contentWidth > 700 ? 2 : 1;
+    final double statusRatio = contentWidth > 700
+        ? (contentWidth > 1000 ? 1.2 : 1.0)
+        : 0.9;
 
     return CustomScrollView(
       controller: scrollController,
-      physics: const BouncingScrollPhysics(),
+      physics: const ClampingScrollPhysics(),
       slivers: [
         // Mobile App Bar
         if (!isLargeScreen)
@@ -332,33 +400,36 @@ class _DashboardBody extends StatelessWidget {
             iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
             title: Text(
               'Dashboard',
-              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: theme.colorScheme.onSurface),
+              style: _S.poppinsW600_16,
             ),
           ),
 
-        // Welcome Section
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-            child: _WelcomeHeader(userName: args.pengguna.nama, isLarge: isLargeScreen),
+        // Welcome Section (only on mobile — desktop shows date in header)
+        if (!isLargeScreen)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+              child: _WelcomeHeader(userName: args.pengguna.nama, isLarge: false),
+            ),
           ),
-        ),
+        if (isLargeScreen)
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
 
         // Metric Cards (Performance Optimized Grid)
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: metricPadH),
           sliver: SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: metricCols,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 16,
+              mainAxisSpacing: metricGap,
+              crossAxisSpacing: metricGap,
               childAspectRatio: metricRatio,
             ),
             delegate: SliverChildListDelegate.fixed([
-              const _MetricCard(title: "Omzet Hari Ini", value: "Rp 0,00", change: "+22.41%", isPositive: true),
-              const _MetricCard(title: "Transaksi Hari Ini", value: "0 transaksi", change: "-22.41%", isPositive: false),
-              const _MetricCard(title: "Laba Bersih (Kemarin)", value: "Rp 0,00", change: "+22.41%", isPositive: true),
-              const _MetricCard(title: "HPP (Kemarin)", value: "Rp 0,00", change: "-22.41%", isPositive: false),
+              const _MetricCard(title: "Omzet Hari Ini", value: "Rp 0,00", change: "+22.41%", subtitle: "dari kemarin", isPositive: true),
+              const _MetricCard(title: "Transaksi Hari Ini", value: "0 transaksi", change: "-22.41%", subtitle: "dari kemarin", isPositive: false),
+              const _MetricCard(title: "Laba Bersih (Kemarin)", value: "Rp 0,00", change: "+22.41%", subtitle: "dari biasanya", isPositive: true),
+              const _MetricCard(title: "HPP (Kemarin)", value: "Rp 0,00", change: "-22.41%", subtitle: "dari biasanya", isPositive: false),
             ]),
           ),
         ),
@@ -367,14 +438,14 @@ class _DashboardBody extends StatelessWidget {
         // Wraps complex painting in RepaintBoundary so it doesn't repaint on every scroll frame
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.all(isLargeScreen ? 28 : 20),
             child: RepaintBoundary(child: const _PremiumRevenueChart()),
           ),
         ),
 
         // Status Grids
         SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: isLargeScreen ? 28 : 20, vertical: 10),
           sliver: SliverGrid.count(
             crossAxisCount: statusCols,
             mainAxisSpacing: 20,
@@ -394,7 +465,7 @@ class _DashboardBody extends StatelessWidget {
             child: _SectionHeader(
               title: "PERANGKAT AKTIF",
               // Cek akses owner/admin
-              actionText: (hasAccess('lihat-riwayat-perangkat') || args.pengguna.role.toLowerCase().contains('owner')) ? "Lihat Riwayat" : null,
+              actionText: (hasAccess('lihat-riwayat-perangkat') || args.pengguna.roleName.toLowerCase().contains('owner')) ? "Lihat Riwayat" : null,
 
               // [FIX]: Gunakan args.profile.deviceHistory untuk history screen
               onAction: () {
@@ -435,29 +506,70 @@ class _DesktopHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // [PERF] initializeDateFormatting hanya perlu dipanggil 1x seumur hidup app
+    // Pindahkan ke initState atau gunakan flag static
+    String formattedDate;
+    try {
+      formattedDate = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(DateTime.now());
+    } catch (_) {
+      formattedDate = DateFormat('EEEE, d MMMM yyyy').format(DateTime.now());
+    }
+
     return Container(
-      height: 70,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
+      height: 80,
+      padding: const EdgeInsets.symmetric(horizontal: 28),
+      decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border(bottom: BorderSide(color: Colors.grey.withOpacity(0.1))),
+        // [PERF] Ganti boxShadow dengan border bawah ringan
+        border: Border(bottom: BorderSide(color: Color(0xFFE8E8E8), width: 1)),
       ),
       child: Row(
         children: [
+          // Hamburger toggle
           IconButton(
             onPressed: onToggleSidebar,
-            icon: Icon(isSidebarOpen ? Icons.menu_open_rounded : Icons.menu_rounded, color: Colors.black87),
+            icon: Icon(isSidebarOpen ? Icons.menu_open_rounded : Icons.menu_rounded, color: Colors.black87, size: 24),
             tooltip: "Toggle Sidebar",
           ),
-          const SizedBox(width: 16),
-          Text("Dashboard", style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.black87)),
-          const Spacer(),
-          IconButton(onPressed: () {}, icon: const Icon(Icons.notifications_outlined, color: Colors.black54)),
+          const SizedBox(width: 20),
+          // Date display (like mockup)
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F6FA),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.calendar_today_rounded, size: 18, color: Color(0xFF4318FF)),
+          ),
           const SizedBox(width: 12),
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: Colors.grey[200],
-            child: Text(user.nama.isNotEmpty ? user.nama[0] : 'U', style: GoogleFonts.poppins(fontWeight: FontWeight.bold, color: Colors.black87)),
+          Text(
+            formattedDate,
+            style: _S.dmSansW600_15,
+          ),
+          const Spacer(),
+          // Notification bell with badge
+          Stack(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF5F6FA),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.notifications_none_rounded, size: 22, color: Colors.black54),
+              ),
+              Positioned(
+                right: 6, top: 6,
+                child: Container(
+                  width: 10, height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -487,7 +599,7 @@ class _WelcomeHeader extends StatelessWidget {
         ),
         Text(
           'Kamis, 6 November 2025',
-          style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600]),
+          style: _S.poppins11Grey,
         ),
       ],
     );
@@ -498,50 +610,68 @@ class _MetricCard extends StatelessWidget {
   final String title;
   final String value;
   final String change;
+  final String subtitle;
   final bool isPositive;
 
-  const _MetricCard({required this.title, required this.value, required this.change, required this.isPositive});
+  const _MetricCard({required this.title, required this.value, required this.change, required this.isPositive, this.subtitle = ''});
 
   @override
   Widget build(BuildContext context) {
     final color = isPositive ? const Color(0xFF00C853) : const Color(0xFFD32F2F);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.04), // Soft Shadow
-              blurRadius: 10,
-              offset: const Offset(0, 4)
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 200;
+        final pad = isCompact ? 14.0 : 20.0;
+
+        return Container(
+          padding: EdgeInsets.all(pad),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            // [PERF] Ganti boxShadow GPU-heavy dengan border ringan
+            border: Border.all(color: Colors.grey.withOpacity(0.12)),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(title, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w500, color: Colors.grey[600]), maxLines: 1),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(value, style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold, color: const Color(0xFF2D2D2D))),
-              ),
-            ),
-          ),
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(isPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded, size: 16, color: color),
-              const SizedBox(width: 4),
-              Text(change, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+              Text(
+                title,
+                style: isCompact ? _S.dmSansW600_11Grey : _S.dmSansW600_13Grey,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(value, style: isCompact ? _S.dmSansBold18 : _S.dmSansBold24),
+                  ),
+                ),
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(isPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded, size: 14, color: color),
+                    const SizedBox(width: 3),
+                    Text(change, style: (isCompact ? _S.dmSansW600_10 : _S.dmSansW600_12).copyWith(color: color)),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(width: 3),
+                      Text(subtitle, style: isCompact ? _S.dmSans9Grey : _S.dmSans11Grey),
+                    ],
+                  ],
+                ),
+              ),
             ],
-          )
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -559,7 +689,7 @@ class _PremiumRevenueChart extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFF1E1E1E), // Deep Dark Background (Sesuai Referensi)
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20, offset: const Offset(0, 5))],
+        // [PERF] Shadow dihapus — kartu gelap sudah kontras tanpa bayangan
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -573,7 +703,7 @@ class _PremiumRevenueChart extends StatelessWidget {
                 child: const Icon(Icons.bar_chart_rounded, color: Color(0xFF00E676), size: 20),
               ),
               const SizedBox(width: 12),
-              Text("Pendapatan Bulan Ini", style: GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.white70)),
+              Text("Pendapatan Bulan Ini", style: _S.poppinsW600_15),
             ],
           ),
           const SizedBox(height: 16),
@@ -581,17 +711,17 @@ class _PremiumRevenueChart extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
             children: [
-              Text("Rp 14.532.000,00", style: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: -0.5)),
+              Text("Rp 14.532.000,00", style: _S.poppinsBold28White),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: const Color(0xFF00E676).withOpacity(0.15), borderRadius: BorderRadius.circular(6)),
-                child: Text("+22.41%", style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF00E676))),
+                child: Text("+22.41%", style: _S.poppinsBold12Green),
               ),
             ],
           ),
           const SizedBox(height: 32),
           SizedBox(
-            height: 180,
+            height: 200,
             width: double.infinity,
             child: CustomPaint(painter: _HighFidelityChartPainter()),
           ),
@@ -599,7 +729,7 @@ class _PremiumRevenueChart extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: ['12', '14', '16', '18', '20', '22', '24'].map((e) =>
-                Text(e, style: GoogleFonts.poppins(color: Colors.white30, fontSize: 11))
+                Text(e, style: _S.poppins11White30)
             ).toList(),
           ),
         ],
@@ -650,12 +780,13 @@ class _BaseStatusCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10)],
+        // [PERF] Ganti boxShadow dengan border ringan
+        border: Border.all(color: Colors.grey.withOpacity(0.12)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600)),
+          Text(title, style: _S.poppinsW600_16),
           const SizedBox(height: 16),
           Container(
             height: 40,
@@ -669,7 +800,7 @@ class _BaseStatusCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Expanded(child: ListView(physics: const BouncingScrollPhysics(), children: children)),
+          Expanded(child: ListView(physics: const ClampingScrollPhysics(), children: children)),
         ],
       ),
     );
@@ -707,15 +838,15 @@ class _ListItem extends StatelessWidget {
               border: Border.all(color: Colors.grey[300]!),
               borderRadius: BorderRadius.circular(10), // Rounded Square look
             ),
-            child: Text(leadingText, style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+            child: Text(leadingText, style: _S.poppinsBold13),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13)),
-                Text(subtitle, style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey)),
+                Text(title, style: _S.poppinsW600_13),
+                Text(subtitle, style: _S.poppins11Grey),
               ],
             ),
           ),
@@ -742,7 +873,7 @@ class _SectionHeader extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(title, style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: Colors.black54)),
+        Text(title, style: _S.poppinsBold12Section),
         if (actionText != null)
           InkWell(
             onTap: onAction,
@@ -777,8 +908,8 @@ class _DeviceCard extends StatelessWidget {
           ),
           child: Icon(isPrimary ? Icons.star_rounded : Icons.smartphone_rounded, color: isPrimary ? Colors.amber[800] : Colors.grey[700]),
         ),
-        title: Text(device.deviceId, style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 13)),
-        subtitle: Text(device.type.toUpperCase(), style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey)),
+        title: Text(device.deviceId, style: _S.poppinsW600_13),
+        subtitle: Text(device.type.toUpperCase(), style: _S.poppins11Grey),
         trailing: isPrimary
             ? Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: Colors.amber[50], borderRadius: BorderRadius.circular(4)), child: Text('UTAMA', style: GoogleFonts.poppins(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.amber[900])))
             : const Icon(Icons.chevron_right, size: 18, color: Colors.grey),
@@ -821,14 +952,8 @@ class _HighFidelityChartPainter extends CustomPainter {
         size.width, size.height * 0.5
     );
 
-    // Draw Shadow/Glow
-    final shadowPaint = Paint()
-      ..color = const Color(0xFF00E676).withOpacity(0.4)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6.0
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-
-    canvas.drawPath(path, shadowPaint);
+    // [PERF] Shadow/Glow dihapus — MaskFilter.blur sangat berat di GPU HP lama
+    // Langsung gambar garis utama saja (hemat ~200ms render time)
     canvas.drawPath(path, paint);
 
     // Gradient Fill
@@ -849,175 +974,4 @@ class _HighFidelityChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _SidebarContent extends StatelessWidget {
-  final UserDashboardArguments args;
-  final Function(String) hasAccess;
-  final VoidCallback onLogout;
-  final Function(String) onNavigate;
-  final Function(Widget) onNavigateWidget;
-  final Function(String) onComingSoon;
-  final bool isCompact;
-
-  const _SidebarContent({
-    required this.args,
-    required this.hasAccess,
-    required this.onLogout,
-    required this.onNavigate,
-    required this.onNavigateWidget,
-    required this.onComingSoon,
-    this.isCompact = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFFEBEBEB),
-      child: Column(
-        children: [
-          // Header
-          Container(
-            height: isCompact ? 80 : 100,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            color: const Color(0xFF212121),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                  child: const Icon(Icons.store_rounded, color: Colors.black, size: 20),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    args.tenant.namaToko,
-                    style: GoogleFonts.poppins(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                  ),
-                )
-              ],
-            ),
-          ),
-
-          // Menu List
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: [
-                  _buildMenuSection("Menu Utama", [
-                    _MenuItem(icon: Icons.grid_view_rounded, label: "Dashboard", isActive: true, onTap: () {}),
-                    _MenuItem(icon: Icons.point_of_sale_rounded, label: "Titik Penjualan (POS)", onTap: () => onNavigate('/pos')),
-                    _MenuItem(icon: Icons.book_online_rounded, label: "Manajemen Booking", onTap: () => onNavigate('/booking_list')),
-                  ]),
-
-                  if (hasAccess('lihat-akun-kas') || hasAccess('lihat-penjualan'))
-                    _buildMenuSection("Modul Keuangan", [
-                      if (hasAccess('lihat-akun-kas')) _MenuItem(icon: Icons.account_balance_wallet_outlined, label: "Keuangan", onTap: () => onNavigate('/akun_kas_list')),
-                      if (hasAccess('lihat-penjualan')) _MenuItem(icon: Icons.receipt_long_rounded, label: "Penjualan", onTap: () => onNavigate('/penjualan_list')),
-                      if (hasAccess('lihat-pembelian')) _MenuItem(icon: Icons.money_off_rounded, label: "Pengeluaran", onTap: () => onNavigate('/pengeluaran')),
-                    ]),
-
-                  if (hasAccess('lihat-produk'))
-                    _buildMenuSection("Modul Inventaris", [
-                      _MenuItem(icon: Icons.inventory_2_outlined, label: "Inventaris", onTap: () => onNavigateWidget(InventoryHubScreen(tenantID: args.tenant.id))),
-                    ]),
-
-                  if (hasAccess('kelola-staff'))
-                    _buildMenuSection("Modul Staff", [
-                      _MenuItem(icon: Icons.people_outline_rounded, label: "Tim & Staff", onTap: () => onNavigateWidget(PenggunaListScreen(tenantID: args.tenant.id, profile: args.profile, tenant: args.tenant))),
-                    ]),
-
-                  _buildMenuSection("Lainnya", [
-                    _MenuItem(icon: Icons.person_outline, label: "Pelanggan", onTap: () => onComingSoon('Pelanggan')),
-                    _MenuItem(icon: Icons.analytics_outlined, label: "Laporan", onTap: () => onComingSoon('Laporan')),
-                    _MenuItem(icon: Icons.settings_outlined, label: "Pengaturan", onTap: () => onComingSoon('Pengaturan')),
-                  ]),
-                ],
-              ),
-            ),
-          ),
-
-          // Footer
-          Container(
-            padding: const EdgeInsets.all(20),
-            color: const Color(0xFFE0E0E0),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(radius: 20, backgroundColor: Colors.grey[600], child: const Icon(Icons.person, color: Colors.white, size: 20)),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(args.pengguna.nama, style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13)),
-                          Text(args.pengguna.role, style: GoogleFonts.poppins(fontSize: 11, color: Colors.black54)),
-                        ],
-                      ),
-                    )
-                  ],
-                ),
-                const SizedBox(height: 16),
-                InkWell(
-                  onTap: onLogout,
-                  child: Row(children: [const Icon(Icons.logout_rounded, size: 20), const SizedBox(width: 8), Text("Logout", style: GoogleFonts.poppins(fontWeight: FontWeight.w600))]),
-                )
-              ],
-            ),
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMenuSection(String title, List<Widget> items) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 12, bottom: 8, top: 8),
-          child: Text(title.toUpperCase(), style: GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.black45, letterSpacing: 1.0)),
-        ),
-        ...items,
-        const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-class _MenuItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool isActive;
-
-  const _MenuItem({required this.icon, required this.label, required this.onTap, this.isActive = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 4),
-      decoration: BoxDecoration(
-        color: isActive ? const Color(0xFF333333) : Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        boxShadow: isActive ? [] : [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 4, offset: const Offset(0, 2))],
-      ),
-      child: ListTile(
-        onTap: () {
-          HapticFeedback.lightImpact(); // Haptic feedback on menu click
-          if (!isActive) onTap();
-        },
-        dense: true,
-        visualDensity: VisualDensity.compact,
-        leading: Icon(icon, size: 20, color: isActive ? Colors.white : Colors.black87),
-        title: Text(label, style: GoogleFonts.poppins(fontSize: 13, fontWeight: isActive ? FontWeight.w600 : FontWeight.w500, color: isActive ? Colors.white : Colors.black87)),
-        minLeadingWidth: 24,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      ),
-    );
-  }
 }

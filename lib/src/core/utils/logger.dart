@@ -7,6 +7,10 @@ class Log {
     if (kDebugMode) developer.log('ℹ️ [INFO] $message', name: tag);
   }
 
+  static void d(String tag, String message) {
+    if (kDebugMode) developer.log('🐛 [DEBUG] $message', name: tag);
+  }
+
   static void s(String tag, String message) {
     if (kDebugMode) developer.log('✅ [SUCCESS] $message', name: tag);
   }

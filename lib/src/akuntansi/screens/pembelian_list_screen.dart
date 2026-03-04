@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart'; // <-- PERBAIKAN: Tambahkan impor ini
 import 'package:produk_coba_coba/src/akuntansi/models/pembelian.dart';
 import 'package:produk_coba_coba/services/accounting_service.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 import 'pembelian_form_screen.dart'; // Impor form baru
 
 class PembelianListScreen extends StatefulWidget {
@@ -98,24 +99,13 @@ class _PembelianListScreenState extends State<PembelianListScreen> {
   void _delete(String id) async {
     if (kDebugMode) print('[Debug] PembelianList: Menghapus Pembelian ID: $id');
     // --- TAMBAHAN: Dialog Konfirmasi ---
-    final bool? shouldDelete = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Konfirmasi Hapus'),
-        content: const Text('Apakah Anda yakin ingin menghapus data pembelian ini?'),
-        actions: [
-          TextButton(
-            child: const Text('Batal'),
-            onPressed: () => Navigator.of(ctx).pop(false),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Hapus'),
-            onPressed: () => Navigator.of(ctx).pop(true),
-          ),
-        ],
-      ),
-    );
+    final bool? shouldDelete = await AppOverlayDialog.showConfirm(
+      context,
+      title: 'Konfirmasi Hapus',
+      message: 'Apakah Anda yakin ingin menghapus data pembelian ini?',
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+    ) ? true : null;
 
     // Jika user menekan "Hapus" (true)
     if (shouldDelete == true) {

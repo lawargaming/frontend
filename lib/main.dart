@@ -3,9 +3,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:produk_coba_coba/config/app_config.dart'; // Tambahkan ini jika perlu
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+
+import 'package:produk_coba_coba/src/core/utils/global_navigator.dart';
 
 // --- Impor Layar ---
 import 'package:produk_coba_coba/src/akuntansi/screens/akun_kas_list_screen.dart';
@@ -15,7 +19,6 @@ import 'package:produk_coba_coba/src/core/screens/admin_dashboard_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/create_user_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/login_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
-import 'package:produk_coba_coba/src/core/screens/user_detail_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/create_tenant_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/create_owner_screen.dart';
 import 'package:produk_coba_coba/src/core/screens/pin_lock_screen.dart';
@@ -25,12 +28,17 @@ import 'package:produk_coba_coba/src/inventori/screens/bahan_baku_list_screen.da
 import 'package:produk_coba_coba/src/akuntansi/screens/pos_screen.dart';
 import 'package:produk_coba_coba/src/akses_booking/screens/booking_dashboard_screen.dart';
 import 'package:produk_coba_coba/src/pengeluaran/screens/pengeluaran_screen.dart';
-
+import 'package:produk_coba_coba/src/keuangan/screens/keuangan_dashboard_screen.dart';
+import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.dart'; // KeuanganDashboardArguments
+import 'package:produk_coba_coba/src/inventori/screens/inventory_hub_screen.dart';
+import 'package:produk_coba_coba/src/invoice/screens/invoice_screen.dart';
+import 'package:produk_coba_coba/src/pajak/screens/pajak_screen.dart';
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID', null);
-  runApp(const MyApp());
+
+  runApp(const ProviderScope(child: MyApp()));
 }
 
 // --- TEMA PROFESIONAL BARU (SESUAI MOCKUP) ---
@@ -110,7 +118,7 @@ final ThemeData professionalTheme = ThemeData(
   textButtonTheme: TextButtonThemeData(
     style: TextButton.styleFrom(
       foregroundColor: kAccentColor,
-      textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+      textStyle: AppTextStyles.w600_13,
     ),
   ),
   inputDecorationTheme: InputDecorationTheme(
@@ -129,8 +137,8 @@ final ThemeData professionalTheme = ThemeData(
   chipTheme: ChipThemeData(
     backgroundColor: kLightGreyColor,
     selectedColor: kPrimaryColor,
-    labelStyle: GoogleFonts.poppins(color: kTextColor, fontWeight: FontWeight.w500),
-    secondaryLabelStyle: GoogleFonts.poppins(color: Colors.white, fontWeight: FontWeight.w500),
+    labelStyle: AppTextStyles.bodyLarge.copyWith(color: kTextColor, fontWeight: FontWeight.w500),
+    secondaryLabelStyle: AppTextStyles.bodyLarge.copyWith(color: Colors.white, fontWeight: FontWeight.w500),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
     side: BorderSide.none,
@@ -159,6 +167,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Aplikasi Manajemen',
+      navigatorKey: GlobalNavigator.navigatorKey, // [NEW] Bind navigator key here
       scaffoldMessengerKey: rootScaffoldMessengerKey, // Pasang key di sini
       theme: professionalTheme, // <-- GUNAKAN TEMA BARU
       debugShowCheckedModeBanner: false,
@@ -178,7 +187,9 @@ class MyApp extends StatelessWidget {
         '/': (context) => const LoginScreen(),
         '/admin_dashboard': (context) => const AdminDashboardScreen(),
         '/create_user': (context) => const CreateUserScreen(),
+/*
         '/user_detail': (context) => const UserDetailScreen(),
+*/
         '/pin_lock': (context) => const PinLockScreen(),
       },
       onGenerateRoute: (settings) {
@@ -210,9 +221,41 @@ class MyApp extends StatelessWidget {
           return _errorRoute();
         }
 
+        // C. Handle Pajak Screen
+        if (settings.name == '/pajak' && args is PajakScreenArguments) {
+          return MaterialPageRoute(builder: (context) => PajakScreen(args: args));
+        }
+
         // [TAMBAHAN BARU] Handle Booking Dashboard agar Sidebar berfungsi
         if (settings.name == '/booking_list' && args is BookingDashboardArguments) {
           return MaterialPageRoute(builder: (context) => BookingDashboardScreen(args: args));
+        }
+
+        // [POS & INVENTORY] Handle POS dan Inventory Hub menggunakan argumen lengkap
+        if (settings.name == '/pos' && args is UserDashboardArguments) {
+          return MaterialPageRoute(builder: (context) => PosScreen(
+            profile: args.profile,
+            tenant: args.tenant,
+            pengguna: args.pengguna,
+          ));
+        }
+        
+        if (settings.name == '/inventory_hub' && args is UserDashboardArguments) {
+          return MaterialPageRoute(builder: (context) => InventoryHubScreen(
+            profile: args.profile,
+            tenant: args.tenant,
+            pengguna: args.pengguna,
+          ));
+        }
+
+        // [KEUANGAN DASHBOARD] Handle Keuangan Dashboard
+        if (settings.name == '/keuangan_dashboard' && args is KeuanganDashboardArguments) {
+          return MaterialPageRoute(builder: (context) => KeuanganDashboardScreen(args: args));
+        }
+
+        // [INVOICE] Handle Invoice Screen
+        if (settings.name == '/invoice' && args is InvoiceArguments) {
+          return MaterialPageRoute(builder: (context) => InvoiceScreen(args: args));
         }
 
         if (settings.name == '/create_tenant' && args is CreateTenantArguments) {
@@ -225,6 +268,8 @@ class MyApp extends StatelessWidget {
             transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
           );
         }
+
+
 
         // ============================================================
         // 2. HANDLE ARGUMENTS BERBASIS MAP (Hanya untuk ID)
@@ -260,7 +305,6 @@ class MyApp extends StatelessWidget {
             case '/akun_kas_list':
             case '/penjualan_list':
             case '/pembelian_list':
-            case '/pos':
               if (penggunaID == null) return _errorRoute();
 
               if (settings.name == '/akun_kas_list') {
@@ -272,11 +316,9 @@ class MyApp extends StatelessWidget {
               if (settings.name == '/pembelian_list') {
                 return MaterialPageRoute(builder: (_) => PembelianListScreen(tenantID: tenantID, penggunaID: penggunaID));
               }
-              if (settings.name == '/pos') {
-                return MaterialPageRoute(builder: (_) => PosScreen(tenantID: tenantID, penggunaID: penggunaID));
-              }
               break;
           }
+
         }
 
         return _errorRoute();

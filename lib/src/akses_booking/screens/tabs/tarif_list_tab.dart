@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
-import 'package:gap/gap.dart'; // Pastikan package gap terinstall, atau ganti dengan SizedBox
+import 'package:shimmer/shimmer.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 import 'package:produk_coba_coba/services/booking_service.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/tarif.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/tipe_aset.dart';
@@ -191,7 +193,7 @@ class _TarifListTabState extends State<TarifListTab> {
                         borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(isEdit ? "Simpan Perubahan" : "Buat Tarif",
-                      style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                      style: AppTextStyles.w600_13),
                 ),
               );
             }
@@ -240,11 +242,9 @@ class _TarifListTabState extends State<TarifListTab> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(isEdit ? "Edit Tarif" : "Tarif Baru",
-                                style: GoogleFonts.poppins(
-                                    fontSize: 18, fontWeight: FontWeight.bold)),
+                                style: AppTextStyles.heading1.copyWith(fontSize: 18.0)),
                             Text("Atur harga dan otomatisasi",
-                                style: GoogleFonts.poppins(
-                                    fontSize: 12, color: Colors.grey)),
+                                style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
                           ],
                         ),
                         IconButton(onPressed: () => Navigator.pop(context),
@@ -321,8 +321,7 @@ class _TarifListTabState extends State<TarifListTab> {
                                   borderRadius: BorderRadius.circular(12)),
                               child: _tipeAsetList.isEmpty
                                   ? Text("Belum ada tipe aset.",
-                                  style: GoogleFonts.poppins(
-                                      fontSize: 12, color: Colors.red))
+                                  style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.red))
                                   : Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
@@ -372,8 +371,7 @@ class _TarifListTabState extends State<TarifListTab> {
                                   Expanded(
                                     child: Text(
                                       "Tarif ini akan otomatis terpilih jika booking dibuat pada Hari & Jam di bawah ini.",
-                                      style: GoogleFonts.poppins(fontSize: 11,
-                                          color: Colors.blue[800]),
+                                      style: AppTextStyles.bodyLarge.copyWith(fontSize: 11.0, color: Colors.blue[800]),
                                     ),
                                   ),
                                 ],
@@ -505,8 +503,7 @@ class _TarifListTabState extends State<TarifListTab> {
                             Center(
                               child: Text(
                                 "Hati-hati, data tidak bisa dikembalikan.",
-                                style: GoogleFonts.poppins(
-                                    fontSize: 10, color: Colors.grey),
+                                style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey),
                               ),
                             )
                           ]
@@ -536,43 +533,20 @@ class _TarifListTabState extends State<TarifListTab> {
     );
   }
 
-  void _confirmDelete(Tarif tarif) {
-    showDialog(
-      context: context,
-      builder: (ctx) =>
-          AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16)),
-            title: Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded, color: Colors.red),
-                const SizedBox(width: 8),
-                Text("Hapus Tarif?",
-                    style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
-              ],
-            ),
-            content: Text("Anda yakin ingin menghapus '${tarif.namaTarif}'?",
-                style: GoogleFonts.poppins()),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                      "Batal", style: TextStyle(color: Colors.grey))),
-              ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.red,
-                      foregroundColor: Colors.white),
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    try {
-                      await _service.deleteTarif(tarif.id!, widget.tenantID);
-                      _loadData();
-                    } catch (_) {}
-                  },
-                  child: const Text("Ya, Hapus")
-              ),
-            ],
-          ),
+  void _confirmDelete(Tarif tarif) async {
+    final confirmed = await AppOverlayDialog.showConfirm(
+      context,
+      title: 'Hapus Tarif?',
+      message: "Anda yakin ingin menghapus '${tarif.namaTarif}'?",
+      confirmText: 'Ya, Hapus',
+      cancelText: 'Batal',
     );
+    if (confirmed && tarif.id != null) {
+      try {
+        await _service.deleteTarif(tarif.id!, widget.tenantID);
+        _loadData();
+      } catch (_) {}
+    }
   }
 
   // --- UI HELPERS ---
@@ -583,9 +557,7 @@ class _TarifListTabState extends State<TarifListTab> {
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 8),
-        Text(title, style: GoogleFonts.poppins(fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: color,
+        Text(title, style: AppTextStyles.heading1.copyWith(fontSize: 12.0, color: color,
             letterSpacing: 1)),
       ],
     );
@@ -595,13 +567,10 @@ class _TarifListTabState extends State<TarifListTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: GoogleFonts.poppins(fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey[800])),
+        Text(label, style: AppTextStyles.w600_16.copyWith(fontSize: 12.0, color: Colors.grey[800])),
         Padding(
           padding: const EdgeInsets.only(bottom: 6),
-          child: Text(helper, style: GoogleFonts.poppins(
-              fontSize: 10, color: Colors.grey[500])),
+          child: Text(helper, style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey[500])),
         ),
       ],
     );
@@ -662,9 +631,8 @@ class _TarifListTabState extends State<TarifListTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label,
-                  style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
-              Text(time, style: GoogleFonts.poppins(
-                  fontSize: 16, fontWeight: FontWeight.bold)),
+                  style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey)),
+              Text(time, style: AppTextStyles.heading1.copyWith(fontSize: 16.0)),
             ],
           ),
           const Icon(Icons.access_time, size: 20, color: Colors.grey),
@@ -693,10 +661,6 @@ class _TarifListTabState extends State<TarifListTab> {
         decoration: BoxDecoration(
             color: cardBgColor,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 4))
-            ],
             border: Border.all(color: const Color(0xFFE9ECEF), width: 1.5)
         ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -721,7 +685,7 @@ class _TarifListTabState extends State<TarifListTab> {
                 children: [
                   Text(
                     tarif.namaTarif,
-                    style: GoogleFonts.poppins(color: textCardPrimary,
+                    style: AppTextStyles.bodyLarge.copyWith(color: textCardPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.w700),
                     maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -729,7 +693,7 @@ class _TarifListTabState extends State<TarifListTab> {
                   const SizedBox(height: 2),
                   Text(
                     currency.format(tarif.harga),
-                    style: GoogleFonts.poppins(color: textCardSecondary,
+                    style: AppTextStyles.bodyLarge.copyWith(color: textCardSecondary,
                         fontSize: 13,
                         fontWeight: FontWeight.w500),
                     maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -743,7 +707,7 @@ class _TarifListTabState extends State<TarifListTab> {
                   color: badgeBg, borderRadius: BorderRadius.circular(20)),
               child: Text(
                 tarif.basisPerhitungan,
-                style: GoogleFonts.poppins(color: badgeText,
+                style: AppTextStyles.bodyLarge.copyWith(color: badgeText,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.3),
@@ -755,9 +719,37 @@ class _TarifListTabState extends State<TarifListTab> {
     );
   }
 
+  Widget _buildShimmerLoad() {
+    return Container(
+      color: scaffoldBg,
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        decoration: BoxDecoration(color: contentBg, borderRadius: BorderRadius.circular(24)),
+        padding: const EdgeInsets.all(24),
+        child: Shimmer.fromColors(
+          baseColor: Colors.grey[800]!,
+          highlightColor: Colors.grey[700]!,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(height: 30, width: 250, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), margin: const EdgeInsets.only(bottom: 24)),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: 4,
+                  separatorBuilder: (_, __) => const SizedBox(height: 16),
+                  itemBuilder: (_, __) => Container(height: 95, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16))),
+                ),
+              )
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_isLoading) return _buildShimmerLoad();
 
     return Container(
       color: scaffoldBg,
@@ -766,10 +758,6 @@ class _TarifListTabState extends State<TarifListTab> {
         decoration: BoxDecoration(
           color: contentBg,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, 4))
-          ],
         ),
         child: Column(
           children: [
@@ -778,8 +766,7 @@ class _TarifListTabState extends State<TarifListTab> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Daftar Tarif", style: GoogleFonts.poppins(
-                      color: textPrimary,
+                  Text("Daftar Tarif", style: AppTextStyles.bodyLarge.copyWith(color: textPrimary,
                       fontSize: 20,
                       fontWeight: FontWeight.w700)),
                   ElevatedButton.icon(
@@ -806,7 +793,7 @@ class _TarifListTabState extends State<TarifListTab> {
             Expanded(
               child: _tarifs.isEmpty
                   ? Center(child: Text("Belum ada tarif.",
-                  style: GoogleFonts.poppins(color: Colors.grey)))
+                  style: AppTextStyles.poppinsGrey11))
                   : LayoutBuilder(
                 builder: (context, constraints) {
                   final double width = constraints.maxWidth;

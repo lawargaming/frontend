@@ -1,8 +1,9 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:produk_coba_coba/services/booking_service.dart';
 import 'package:produk_coba_coba/src/akses_booking/models/tipe_aset.dart';
+import 'package:shimmer/shimmer.dart';
 
 class TipeAsetListTab extends StatefulWidget {
   final String tenantID;
@@ -82,7 +83,7 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
                   children: [
                     Text(
                       isEdit ? "Edit Tipe Aset" : "Tambah Tipe Aset",
-                      style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold),
+                      style: AppTextStyles.heading1.copyWith(fontSize: 18.0),
                     ),
                     IconButton(
                       // [FIX 2] Gunakan dialogContext untuk menutup dialog
@@ -215,9 +216,37 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
     );
   }
 
+  Widget _buildShimmerLoad() {
+    return Container(
+      color: cardBgColor,
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        decoration: BoxDecoration(color: scaffoldBg, borderRadius: BorderRadius.circular(24)),
+        padding: const EdgeInsets.all(24),
+        child: Shimmer.fromColors(
+          baseColor: Colors.grey[800]!,
+          highlightColor: Colors.grey[700]!,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(height: 30, width: 200, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), margin: const EdgeInsets.only(bottom: 24)),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: 6,
+                  separatorBuilder: (_, __) => const SizedBox(height: 16),
+                  itemBuilder: (_, __) => Container(height: 70, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12))),
+                ),
+              )
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator(color: Colors.white));
+    if (_isLoading) return _buildShimmerLoad();
 
     // --- MAIN CONTAINER (Identik dengan AsetListTab) ---
     return Container(
@@ -228,13 +257,6 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
         decoration: BoxDecoration(
           color: scaffoldBg, // 0xFF1E1E1E
           borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            )
-          ],
         ),
         child: Column(
           children: [
@@ -247,7 +269,7 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
                   Expanded(
                     child: Text(
                       "Daftar Tipe Aset",
-                      style: GoogleFonts.poppins(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
+                      style: AppTextStyles.bodyLarge.copyWith(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -262,7 +284,7 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      textStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                      textStyle: AppTextStyles.w600_13,
                     ),
                   ),
                 ],
@@ -274,7 +296,7 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
             // --- GRID CONTENT (OPTIMIZED) ---
             Expanded(
               child: _dataList.isEmpty
-                  ? Center(child: Text("Belum ada tipe aset.\nBuat kategori baru (misal: PS5, Billiard).", textAlign: TextAlign.center, style: GoogleFonts.poppins(color: Colors.white54)))
+                  ? Center(child: Text("Belum ada tipe aset.\nBuat kategori baru (misal: PS5, Billiard).", textAlign: TextAlign.center, style: AppTextStyles.bodyLarge.copyWith(color: Colors.white54)))
                   : LayoutBuilder(
                 builder: (context, constraints) {
                   final double width = constraints.maxWidth;
@@ -324,9 +346,6 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
         decoration: BoxDecoration(
             color: cardBgColor, // Putih
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))
-            ],
             border: Border.all(color: const Color(0xFFE9ECEF), width: 1.5)
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -353,21 +372,16 @@ class _TipeAsetListTabState extends State<TipeAsetListTab> {
                 children: [
                   Text(
                     item.namaTipeAset,
-                    style: GoogleFonts.poppins(
-                        color: textPrimary,
+                    style: AppTextStyles.bodyLarge.copyWith(color: textPrimary,
                         fontSize: 14,
-                        fontWeight: FontWeight.bold
-                    ),
+                        fontWeight: FontWeight.bold),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     item.deskripsi != null && item.deskripsi!.isNotEmpty ? item.deskripsi! : "Tidak ada deskripsi",
-                    style: GoogleFonts.poppins(
-                        color: textSecondary,
-                        fontSize: 11
-                    ),
+                    style: AppTextStyles.bodyLarge.copyWith(fontSize: 11.0, color: textSecondary),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),

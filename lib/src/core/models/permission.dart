@@ -8,8 +8,14 @@ class Permission {
   final String id;
   final String nama;
   final String grup;
+  final String? deskripsi;
 
-  Permission({required this.id, required this.nama, required this.grup});
+  Permission({
+    required this.id,
+    required this.nama,
+    required this.grup,
+    this.deskripsi,
+  });
 
   factory Permission.fromJson(Map<String, dynamic> json) => _$PermissionFromJson(json);
   Map<String, dynamic> toJson() => _$PermissionToJson(this);

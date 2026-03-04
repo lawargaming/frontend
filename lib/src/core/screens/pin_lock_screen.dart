@@ -8,8 +8,12 @@ import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
 import 'package:produk_coba_coba/services/core_service.dart';
 import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
-import 'package:flutter_animate/flutter_animate.dart'; // Wajib ada
-import 'package:google_fonts/google_fonts.dart'; // <-- PERBAIKAN 1: Tambahkan impor
+import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart'; // <-- PERBAIKAN 1: Tambahkan impor
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:produk_coba_coba/src/core/providers/auth_provider.dart';
+import 'package:produk_coba_coba/src/core/utils/user_extensions.dart';
+import 'package:produk_coba_coba/src/core/utils/logger.dart';
 
 
 // (Kelas PinLockArguments Anda tetap sama)
@@ -24,13 +28,13 @@ class PinLockArguments {
   });
 }
 
-class PinLockScreen extends StatefulWidget {
+class PinLockScreen extends ConsumerStatefulWidget {
   const PinLockScreen({super.key});
   @override
-  State<PinLockScreen> createState() => _PinLockScreenState();
+  ConsumerState<PinLockScreen> createState() => _PinLockScreenState();
 }
 
-class _PinLockScreenState extends State<PinLockScreen> {
+class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   late PinLockArguments _args;
   Pengguna? _selectedPengguna;
   String _pin = '';
@@ -99,25 +103,31 @@ class _PinLockScreenState extends State<PinLockScreen> {
     });
 
     try {
-      bool isValid = true;
+      bool isValid = false;
 
-      // ... logika bypass dihapus/komentar ...
+      // Pastikan pengguna sudah dipilih dan namanya valid
+      if (_selectedPengguna?.nama != null) {
 
-      // Real Check
-      if (_selectedPengguna?.id != null) {
-        // [PERBAIKAN] Kirim _args.tenant.id ke service
+        // [PERBAIKAN] Panggil service dengan parameter NAMA (bukan ID)
         isValid = await _dataService.verifyPenggunaPin(
-            _selectedPengguna!.id!,
+            _selectedPengguna!.nama, // <-- Kirim Nama
             _pin,
-            _args.tenant.id // <-- TAMBAHKAN INI
+            _args.tenant.id
         );
+
+        // [RIVERPOD INTEGRATION]
+        // Simpan session staff ke Provider → map permission IDs ke names
+        if (isValid) {
+           await ref.read(authProvider.notifier).loginStaff(_selectedPengguna!);
+           Log.s('PinLock', 'Staff "${_selectedPengguna!.nama}" logged in via Riverpod');
+        }
       }
 
       if (!mounted) return;
 
       if (isValid) {
-        // ... (Logika sukses tetap sama) ...
-        Navigator.pop(context);
+        // PIN Benar -> Masuk Dashboard
+        Navigator.pop(context); // Tutup Modal PIN
         Navigator.of(context).pushReplacementNamed(
           '/user_dashboard',
           arguments: UserDashboardArguments(
@@ -127,20 +137,23 @@ class _PinLockScreenState extends State<PinLockScreen> {
           ),
         );
       } else {
-        // ... (Logika gagal tetap sama) ...
-        HapticFeedback.vibrate();
+        // PIN Salah -> Tampilkan Error
+        HapticFeedback.heavyImpact();
         setModalState(() {
           _isLoading = false;
-          _errorMessage = 'PIN Salah / Gagal Verifikasi';
-          _pin = '';
+          _errorMessage = 'PIN Salah atau Akun tidak ditemukan.';
+          _pin = ''; // Reset input PIN
         });
       }
     } catch (e) {
-      // ... catch tetap sama ...
-      setModalState(() {
-        _isLoading = false;
-        _errorMessage = 'Terjadi Kesalahan: $e';
-      });
+      // Handle Error Jaringan/Lainnya
+      if (mounted) {
+        setModalState(() {
+          _isLoading = false;
+          _errorMessage = 'Terjadi kesalahan koneksi.';
+          _pin = '';
+        });
+      }
     }
   }
 
@@ -151,7 +164,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(_args.tenant.namaToko, style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w600)),
+        title: Text(_args.tenant.namaToko, style: AppTextStyles.w600_13.copyWith(color: Colors.black87)),
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
@@ -181,23 +194,23 @@ class _PinLockScreenState extends State<PinLockScreen> {
                       backgroundColor: theme.colorScheme.primary.withOpacity(0.1),
                       child: Text(
                         _args.tenant.namaToko.isNotEmpty ? _args.tenant.namaToko[0].toUpperCase() : 'T',
-                        style: GoogleFonts.poppins(fontSize: 32, fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
+                        style: AppTextStyles.heading1.copyWith(fontSize: 32.0, color: theme.colorScheme.primary),
                       ),
                     ),
-                  ).animate().scale(duration: 500.ms, curve: Curves.elasticOut),
+                  ),
 
                   const SizedBox(height: 24),
 
                   Text(
                     "Selamat Datang",
-                    style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey[500]),
-                  ).animate().fadeIn().slideY(begin: 0.5),
+                    style: AppTextStyles.bodyLarge.copyWith(fontSize: 16.0, color: Colors.grey[500]),
+                  ),
 
                   Text(
                     _args.tenant.namaToko,
-                    style: GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87),
+                    style: AppTextStyles.heading1.copyWith(fontSize: 28.0, color: Colors.black87),
                     textAlign: TextAlign.center,
-                  ).animate().fadeIn(delay: 100.ms),
+                  ),
 
                   const SizedBox(height: 40),
 
@@ -253,11 +266,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
                   backgroundColor: isSelected ? theme.colorScheme.primary : Colors.grey[100],
                   child: Text(
                     pengguna.nama.isNotEmpty ? pengguna.nama[0].toUpperCase() : '?',
-                    style: GoogleFonts.poppins(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: isSelected ? Colors.white : theme.colorScheme.primary,
-                    ),
+                    style: AppTextStyles.heading1.copyWith(fontSize: 20.0, color: isSelected ? Colors.white : theme.colorScheme.primary),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -282,11 +291,11 @@ class _PinLockScreenState extends State<PinLockScreen> {
                 // Role (Flexible)
                 Flexible(
                   child: Text(
-                    pengguna.role.toUpperCase(),
+                    pengguna.roleName.toUpperCase(),
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey[500], letterSpacing: 1.0),
+                    style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey[500], letterSpacing: 1.0),
                   ),
                 ),
               ],
@@ -294,7 +303,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
           ),
         ),
       ),
-    ).animate().fadeIn(delay: (index * 100).ms).slideY(begin: 0.1);
+    );
   }
 
   // [REVISI] Widget Pin Pad yang Responsif & Aman dari Error Overflow
@@ -327,7 +336,6 @@ class _PinLockScreenState extends State<PinLockScreen> {
               color: Colors.white,
               // Radius hanya di sudut atas
               borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20)],
             ),
             child: SingleChildScrollView(
               child: Padding(
@@ -353,12 +361,12 @@ class _PinLockScreenState extends State<PinLockScreen> {
 
                     Text(
                       'Masukkan PIN',
-                      style: GoogleFonts.poppins(color: Colors.grey[500], fontSize: 14),
+                      style: AppTextStyles.bodyLarge.copyWith(fontSize: 14.0, color: Colors.grey[500]),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       _selectedPengguna?.nama ?? '',
-                      style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.black87),
+                      style: AppTextStyles.heading1.copyWith(fontSize: 20.0, color: Colors.black87),
                       textAlign: TextAlign.center,
                     ),
 
@@ -392,7 +400,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
                           ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                           : Text(
                         _errorMessage,
-                        style: GoogleFonts.poppins(color: Colors.redAccent, fontWeight: FontWeight.w600, fontSize: 12),
+                        style: AppTextStyles.w600_16.copyWith(fontSize: 12.0, color: Colors.redAccent),
                       ),
                     ),
 
@@ -437,13 +445,13 @@ class _PinLockScreenState extends State<PinLockScreen> {
 
     if (label == 'clear') {
       // Tombol Clear jadi teks kecil "Lupa?" atau Icon Close
-      content = Text("BATAL", style: GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey));
+      content = Text("BATAL", style: AppTextStyles.w600_16.copyWith(fontSize: 12.0, color: Colors.grey));
     } else if (label == 'back') {
       content = const Icon(Icons.backspace_rounded, size: 24, color: Colors.black54);
     } else {
       content = Text(
         label,
-        style: GoogleFonts.poppins(fontSize: 26, fontWeight: FontWeight.w500, color: Colors.black87),
+        style: AppTextStyles.bodyLarge.copyWith(fontSize: 26.0, color: Colors.black87),
       );
     }
 

@@ -1,5 +1,7 @@
 // [TIMPA FILE: lib/src/core/screens/create_owner_screen.dart]
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,11 +12,11 @@ import 'package:produk_coba_coba/src/core/models/tenant.dart';
 import 'package:produk_coba_coba/src/core/models/permission.dart';
 import 'package:produk_coba_coba/services/core_service.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
-import 'package:produk_coba_coba/src/core/screens/user_dashboard_screen.dart';
-
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:produk_coba_coba/src/core/screens/pin_lock_screen.dart';
 import 'package:pinput/pinput.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart'; // Wajib untuk baca token
 
 class CreateOwnerArguments {
   final Akun profile;
@@ -48,6 +50,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
   final _namaPosisiController = TextEditingController();
 
   // --- STATE PERMISSION ---
+  String? _ownerRoleId;
   List<Permission> _allPermissions = [];
   final Set<String> _selectedPermissionIds = {};
   bool _isLoadingData = true;
@@ -68,48 +71,123 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
   }
 
   Future<void> _loadInitialData() async {
+    if (!_isLoadingData) setState(() => _isLoadingData = true);
+
     try {
-      final permissions = await _dataService.getAllPermissions();
+      // ═══════════════════════════════════════════════
+      // STEP 1: Decode JWT → ambil roleID dari Akun token
+      // ═══════════════════════════════════════════════
+      const storage = FlutterSecureStorage();
+      final token = await storage.read(key: 'access_token');
 
-      final Map<String, List<Permission>> grouped = {};
-      for (var p in permissions) {
-        if (!grouped.containsKey(p.grup)) {
-          grouped[p.grup] = [];
-        }
-        grouped[p.grup]!.add(p);
+      if (token == null) {
+        throw Exception('Token tidak ditemukan di storage.');
       }
 
+      final Map<String, dynamic> payload = _decodeJwt(token);
+      final tokenRoleId = payload['roleID'];
+
+      if (tokenRoleId == null || tokenRoleId.toString().isEmpty) {
+        throw Exception('Role ID hilang dari token.');
+      }
+
+      _ownerRoleId = tokenRoleId;
+      Log.s('CreateOwner', 'Role ID dari Token: $_ownerRoleId');
+
+      // ═══════════════════════════════════════════════
+      // STEP 2: Fetch SEMUA permission dari backend
+      // Endpoint GET /api/permission adalah PUBLIC (tanpa auth),
+      // sehingga bisa dipanggil dengan Akun token saat Owner setup.
+      // ═══════════════════════════════════════════════
+      Log.i('CreateOwner', 'Fetching all permissions from /api/permission...');
+      _allPermissions = await _dataService.getAllPermissions();
+
+      if (_allPermissions.isEmpty) {
+        Log.w('CreateOwner', 'WARNING: Backend returned 0 permissions. '
+            'Pastikan seed sudah dijalankan (node seeds/permissionSeed.js)');
+      } else {
+        Log.s('CreateOwner', '${_allPermissions.length} permissions fetched');
+      }
+
+      // Grouping untuk UI (FilterChip per grup)
+      _groupedPermissions = {};
+      for (var p in _allPermissions) {
+        final grup = p.grup.isNotEmpty ? p.grup : 'Umum';
+        _groupedPermissions.putIfAbsent(grup, () => []).add(p);
+      }
+
+      // Owner: auto-select SEMUA permission (Super Admin)
+      if (widget.isNewTenantSetup) {
+        _selectedPermissionIds.addAll(_allPermissions.map((p) => p.id));
+        Log.i('CreateOwner', 'Owner mode: ${_selectedPermissionIds.length} permissions auto-selected');
+      }
+
+    } catch (e, stackTrace) {
+      Log.e('CreateOwner', 'Gagal memuat data awal', error: e, stackTrace: stackTrace);
       if (mounted) {
-        setState(() {
-          _allPermissions = permissions;
-          _groupedPermissions = grouped;
-          if (widget.isNewTenantSetup) {
-            _selectedPermissionIds.addAll(permissions.map((e) => e.id));
-          }
-          _isLoadingData = false;
-        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Gagal memuat data: ${e.toString().replaceAll("Exception:", "").trim()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
-    } catch (e) {
+    } finally {
       if (mounted) setState(() => _isLoadingData = false);
-      if (kDebugMode) print("Error loading permissions: $e");
     }
   }
 
+  // [TAMBAHKAN FUNGSI INI DI DALAM CLASS]
+  // Fungsi manual untuk decode JWT tanpa package tambahan
+  Map<String, dynamic> _decodeJwt(String token) {
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) {
+        return {};
+      }
+
+      final payload = parts[1];
+      // Normalisasi Base64Url
+      String normalized = base64Url.normalize(payload);
+      // Decode ke String JSON
+      String decoded = utf8.decode(base64Url.decode(normalized));
+      // Parse ke Map
+      return json.decode(decoded);
+    } catch (e) {
+      if (kDebugMode) print('JWT Decode Error: $e');
+      return {};
+    }
+  }
+
+
+
+  // --- PERBAIKAN LOGIC SUBMIT ---
   Future<void> _submitData() async {
+    // 1. Validasi Form
     if (!_formKey.currentState!.validate()) {
       HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Mohon lengkapi data formulir.')),
+        const SnackBar(content: Text('Mohon lengkapi formulir dengan benar.')),
       );
       return;
     }
 
-    if (!widget.isNewTenantSetup && _selectedPermissionIds.isEmpty) {
+    // 2. Validasi Khusus Owner (Wajib punya Role ID yang didapat dari token/api)
+    if (widget.isNewTenantSetup && _ownerRoleId == null) {
+      HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Pilih setidaknya satu izin akses untuk Staff.'),
-            backgroundColor: Colors.orange
+          content: Text('Gagal: ID Role Owner belum dimuat. Silakan refresh.'),
+          backgroundColor: Colors.red,
         ),
+      );
+      return;
+    }
+
+    // 3. Validasi Staff (Wajib pilih permission)
+    if (!widget.isNewTenantSetup && _selectedPermissionIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pilih setidaknya satu izin akses untuk Staff.'), backgroundColor: Colors.orange),
       );
       return;
     }
@@ -119,83 +197,103 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
 
     try {
       final String tenantId = widget.args.tenant.id;
-      String? roleId;
+      String finalRoleId;
 
+      // ═══════════════════════════════════════════════
+      // Tentukan Role ID & Assign Permissions
+      // ═══════════════════════════════════════════════
       if (widget.isNewTenantSetup) {
-        // [PERBAIKAN LOGIC OWNER]
-        // Sesuai alur backend: RoleID dibiarkan kosong ("").
-        // Backend akan mendeteksi ini dan otomatis assign Role Owner.
-        Log.i('CreateOwner', 'Mode Owner: Skip fetch role, biarkan backend handle roleID otomatis.');
-        roleId = "";
+        finalRoleId = _ownerRoleId!;
 
-      } else {
-        // --- LOGIC STAFF ---
-        // Untuk staff, kita tetap cari/buat role sesuai input user
-        final roleName = _roleNameController.text;
-        final roleDesc = "Dibuat manual pada ${DateTime.now().toString()}";
+        // Owner: Assign SEMUA permission ke role
+        final allPermIds = _allPermissions.map((p) => p.id).toList();
 
-        roleId = await _dataService.getOrCreateRoleId(
-            tenantId,
-            roleName,
-            roleDesc
-        );
-
-        if (roleId != null) {
-          await _dataService.assignPermissionsToRole(
-              tenantId,
-              roleId,
-              _selectedPermissionIds.toList()
-          );
+        if (allPermIds.isEmpty) {
+          Log.w('CreateOwner', 'WARNING: 0 permissions to assign. '
+              'Owner role akan kosong — pastikan seed sudah dijalankan.');
+        } else {
+          Log.i('CreateOwner', 'Assigning ${allPermIds.length} permissions to Owner role: $finalRoleId');
+          await _dataService.assignPermissionsToRole(tenantId, finalRoleId, allPermIds);
+          Log.s('CreateOwner', 'All ${allPermIds.length} permissions assigned to Owner role');
         }
-      }
+      } else {
+        // Staff: Buat role baru + assign selected permissions
+        final roleName = _roleNameController.text;
+        final roleDesc = "Role Staff dibuat pada ${DateTime.now().toIso8601String()}";
+        final createdRoleId = await _dataService.getOrCreateRoleId(tenantId, roleName, roleDesc);
 
-      // Validasi: Jika roleId null (berarti gagal create role Staff), stop.
-      // Jika Owner, roleId adalah "" (string kosong), jadi lolos cek ini (tidak null).
-      if (roleId == null) throw Exception("Gagal mendapatkan ID Role.");
+        if (createdRoleId == null) throw Exception('Gagal membuat Role Staff.');
+
+        await _dataService.assignPermissionsToRole(tenantId, createdRoleId, _selectedPermissionIds.toList());
+        finalRoleId = createdRoleId;
+      }
 
       // Buat Posisi
       final newPosisi = Posisi(
-        id: '',
         namaPosisi: _namaPosisiController.text,
-        deskripsi: "Posisi untuk ${_roleNameController.text}",
+        deskripsi: widget.isNewTenantSetup ? "Pemilik Usaha" : "Staff ${_roleNameController.text}",
         tenantID: tenantId,
       );
       final createdPosisi = await _dataService.createPosisi(newPosisi);
 
-      // Buat Objek Pengguna
+      // Submit Pengguna ke Backend
       final newPengguna = Pengguna(
         nama: _namaController.text,
         pin: _pinController.text,
-        roleID: roleId, // Jika Owner ini "", Backend akan handle.
+        roleID: finalRoleId,
         tenantID: tenantId,
         posisiID: createdPosisi?.id,
-        nomorHp: _nomorHpController.text,
-        role: widget.isNewTenantSetup ? 'Owner' : _roleNameController.text,
+        nomorHp: _nomorHpController.text.isNotEmpty ? _nomorHpController.text : null,
+        status: 'aktif',
+        roleName: widget.isNewTenantSetup ? 'Owner' : _roleNameController.text,
       );
 
-      // Kirim ke Backend
-      final createdPengguna = await _dataService.createPengguna(
+      final createdPenggunaResponse = await _dataService.createPengguna(
           newPengguna,
           isInitialSetup: widget.isNewTenantSetup
       );
 
-      if (createdPengguna == null) throw Exception("Gagal membuat Pengguna");
+      if (createdPenggunaResponse == null) throw Exception("Backend gagal merespon data pengguna.");
 
+      // --- TITIK KRUSIAL: PERSIAPAN NAVIGASI ---
       if (mounted) {
         if (widget.isNewTenantSetup) {
+          // ═══════════════════════════════════════════════
+          // Owner Setup → Navigasi ke PIN Lock Screen
+          // Owner HARUS login via PIN dulu untuk mendapat Pengguna token.
+          // Setelah PIN berhasil, PinLockScreen akan:
+          //   1. Fetch semua permissions
+          //   2. Assign ke role Owner
+          //   3. Navigasi ke Dashboard
+          // ═══════════════════════════════════════════════
+          final ownerPengguna = Pengguna(
+              id: createdPenggunaResponse.id,
+              nama: createdPenggunaResponse.nama,
+              roleName: 'Owner',
+              permissions: createdPenggunaResponse.permissions,
+              tenantID: tenantId,
+              roleID: finalRoleId,
+              posisiID: createdPenggunaResponse.posisiID,
+              nomorHp: createdPenggunaResponse.nomorHp,
+              status: 'aktif',
+          );
+
+          Log.i('CreateOwner', '➡️ Navigasi ke PIN Lock untuk login Owner...');
+
           Navigator.of(context).pushReplacementNamed(
-            '/user_dashboard',
-            arguments: UserDashboardArguments(
+            '/pin_lock',
+            arguments: PinLockArguments(
               profile: widget.args.profile,
               tenant: widget.args.tenant,
-              pengguna: createdPengguna,
+              penggunaList: [ownerPengguna],
             ),
           );
         } else {
+          // Jika Staff, cukup kembali
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Staff "${createdPengguna.nama}" berhasil ditambahkan!'), backgroundColor: Colors.green),
+            SnackBar(content: Text('Staff "${createdPenggunaResponse.nama}" berhasil ditambahkan!'), backgroundColor: Colors.green),
           );
-          Navigator.of(context).pop();
+          Navigator.of(context).pop(true);
         }
       }
 
@@ -204,9 +302,8 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
         String errStr = e.toString().replaceAll("Exception:", "").trim();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(errStr),
+            content: Text('Terjadi kesalahan: $errStr'),
             backgroundColor: Colors.red,
-            duration: const Duration(seconds: 4),
           ),
         );
       }
@@ -346,7 +443,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
                       ? const SizedBox(height: 24, width: 24, child: CircularProgressIndicator(color: Colors.white))
                       : Text(
                     widget.isNewTenantSetup ? "SELESAI & MASUK" : "SIMPAN KARYAWAN",
-                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 16),
+                    style: AppTextStyles.w600_16,
                   ),
                 ),
               ),
@@ -395,7 +492,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
           )
         ],
       ),
-    ).animate().fadeIn().slideY(begin: -0.2);
+    );
   }
 
   Widget _buildSectionLabel(String label) {
@@ -569,6 +666,6 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
           ),
         );
       }).toList(),
-    ).animate().fadeIn(delay: 300.ms);
+    );
   }
 }

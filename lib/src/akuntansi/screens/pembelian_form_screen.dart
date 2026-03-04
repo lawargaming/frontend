@@ -445,15 +445,7 @@ class _PembelianFormScreenState extends State<PembelianFormScreen> {
           Container(
             padding: const EdgeInsets.all(16.0),
             decoration: BoxDecoration(
-                color: Theme.of(context).cardColor,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, -5),
-                  )
-                ]
-            ),
+                color: Theme.of(context).cardColor,),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

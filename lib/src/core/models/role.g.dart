@@ -10,7 +10,10 @@ Role _$RoleFromJson(Map<String, dynamic> json) => Role(
   id: json['_id'] as String?,
   namaRole: json['namaRole'] as String,
   deskripsi: json['deskripsi'] as String?,
-  tenantID: _idFromJson(json['tenantID']),
+  tenantID: _extractId(json['tenantID']),
+  permissionIDs: json['permissions'] == null
+      ? []
+      : _extractPermissions(json['permissions']),
 );
 
 Map<String, dynamic> _$RoleToJson(Role instance) => <String, dynamic>{
@@ -18,4 +21,5 @@ Map<String, dynamic> _$RoleToJson(Role instance) => <String, dynamic>{
   'namaRole': instance.namaRole,
   'deskripsi': instance.deskripsi,
   'tenantID': instance.tenantID,
+  'permissions': instance.permissionIDs,
 };

@@ -70,54 +70,82 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   // --- FUNGSI HAPUS (SAAT INI TIDAK DIGUNAKAN) ---
   // Kita tetap simpan logikanya jika nanti backend Anda diupdate
   Future<void> _showDeleteConfirmationDialog(Akun profile) async {
-    // --- PERINGATAN ---
-    if (kDebugMode) {
-      print('[Debug] AdminDashboard: Tombol Hapus Ditekan.');
-      print('[Debug] AdminDashboard: FUNGSI INI AKAN GAGAL. Backend tidak memiliki endpoint /admin/delete/:id.');
-    }
-
-    // Tampilkan dialog error ke admin
-    showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Operasi Tidak Didukung'),
-          content: const Text(
-              'Backend Anda saat ini tidak memiliki endpoint untuk admin menghapus pengguna lain. Silakan hubungi developer backend Anda.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK'))
-          ],
-        )
-    );
-
-    // --- Logika lama dinonaktifkan untuk mencegah crash ---
-    /*
     return showDialog<void>(
       context: context,
-      builder: (BuildContext dialogContext) {
+      barrierDismissible: false, // User wajib memilih Yes/No
+      builder: (BuildContext context) {
         return AlertDialog(
-          // ... (kode dialog Anda) ...
+          title: const Text('Konfirmasi Hapus'),
+          content: SingleChildScrollView(
+            child: ListBody(
+              children: <Widget>[
+                const Text('Apakah Anda yakin ingin menghapus user ini?'),
+                const SizedBox(height: 8),
+                Text(
+                  '${profile.username} (${profile.email})',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  '⚠️ Peringatan: Data yang dihapus tidak dapat dikembalikan dan akses login akan dicabut.',
+                  style: TextStyle(color: Colors.red, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
           actions: <Widget>[
             TextButton(
-              child: const Text('Cancel'),
-              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Batal'),
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
             ),
             TextButton(
               style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Delete'),
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                _deleteUser(profile); // Panggil fungsi delete
+              child: const Text('Hapus Permanen'),
+              onPressed: () async {
+                // Tutup dialog dulu agar UX lebih smooth
+                Navigator.of(context).pop();
+
+                // Eksekusi penghapusan
+                await _executeDelete(profile.id);
               },
             ),
           ],
         );
       },
     );
-    */
   }
 
-  Future<void> _deleteUser(Akun profile) async {
-    // ... (Logika ini tidak akan terpanggil karena dialog dinonaktifkan) ...
+  // [ARCHITECT NOTE]: Logika Eksekusi Penghapusan Terpisah
+  Future<void> _executeDelete(String userId) async {
+    // Tampilkan loading overlay atau indicator jika perlu
+    // Disini kita pakai simple scaffold messenger
+
+    try {
+      await _dataService.deleteUser(userId);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('✅ User berhasil dihapus'),
+          backgroundColor: Colors.green,
+        ),
+      );
+
+      // Refresh list agar user yang dihapus hilang dari layar
+      _loadProfiles();
+
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('❌ Gagal menghapus: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 
   // --- AKHIR FUNGSI HAPUS ---

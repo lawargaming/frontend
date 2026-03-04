@@ -1,8 +1,9 @@
 import 'dart:io';
-import 'package:dio/dio.dart'; // Import Dio
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
 import 'package:produk_coba_coba/services/base_api_service.dart';
-import 'package:produk_coba_coba/src/core/errors/exceptions.dart'; // Custom Exception
+import 'package:produk_coba_coba/src/core/errors/exceptions.dart';
 
 // Models
 import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
@@ -15,23 +16,34 @@ class InventoryService extends BaseApiService {
   static const String _pathProduk = "/api/produk";
   static const String _pathBahanBaku = "/api/bahanbaku";
 
+  // --- IN-MEMORY CACHE ---
+  List<Kategori>? _cachedKategori;
+  List<Produk>? _cachedProduk;
+  List<BahanBaku>? _cachedBahanBaku;
+
+  // --- ISOLATE PARSING HELPERS ---
+  static List<Kategori> _parseKategoriList(List raw) => raw.map((json) => Kategori.fromJson(json)).toList();
+  static List<Produk> _parseProdukList(List raw) => raw.map((json) => Produk.fromJson(json)).toList();
+  static List<BahanBaku> _parseBahanBakuList(List raw) => raw.map((json) => BahanBaku.fromJson(json)).toList();
+
   // ===========================================================================
   // MODULE: KATEGORI
   // ===========================================================================
 
-  Future<List<Kategori>> getKategori(String tenantID) async {
+  Future<List<Kategori>> getKategori(String tenantID, {bool forceRefresh = false}) async {
+    if (forceRefresh) _cachedKategori = null;
+    
+    // 1. Cek Cache (0 ms)
+    if (_cachedKategori != null) return _cachedKategori!;
+
     try {
-      // Dio.get otomatis return decoded data (Map/List), bukan String
-      final response = await dio.get(
-          _pathKategori,
-          queryParameters: {'tenantID': tenantID}
-      );
-
+      final response = await dio.get(_pathKategori, queryParameters: {'tenantID': tenantID});
       final List rawList = unwrapData(response.data);
-      return rawList.map((json) => Kategori.fromJson(json)).toList();
 
+      // 2. Parsing Background
+      _cachedKategori = await compute(_parseKategoriList, rawList);
+      return _cachedKategori!;
     } on DioException catch (e) {
-      // DioException membungkus response error dari server
       final msg = e.response?.data['message'] ?? e.message;
       throw ServerException('Gagal memuat kategori: $msg');
     } catch (e) {
@@ -41,8 +53,8 @@ class InventoryService extends BaseApiService {
 
   Future<Kategori> createKategori(Kategori kategori) async {
     try {
-      // Dio otomatis jsonEncode body
       final response = await dio.post(_pathKategori, data: kategori.toJson());
+      _cachedKategori = null; // Invalidate cache
       return Kategori.fromJson(unwrapData(response.data));
     } on DioException catch (e) {
       final msg = e.response?.data['message'] ?? 'Gagal membuat kategori';
@@ -52,10 +64,8 @@ class InventoryService extends BaseApiService {
 
   Future<Kategori> updateKategori(Kategori kategori) async {
     try {
-      final response = await dio.put(
-          '$_pathKategori/${kategori.id}',
-          data: kategori.toJson()
-      );
+      final response = await dio.put('$_pathKategori/${kategori.id}', data: kategori.toJson());
+      _cachedKategori = null; // Invalidate cache
       return Kategori.fromJson(unwrapData(response.data));
     } catch (e) {
       throw ServerException('Gagal update kategori');
@@ -65,6 +75,7 @@ class InventoryService extends BaseApiService {
   Future<void> deleteKategori(String id) async {
     try {
       await dio.delete('$_pathKategori/$id');
+      _cachedKategori = null; // Invalidate cache
     } catch (e) {
       throw ServerException('Gagal hapus kategori');
     }
@@ -74,19 +85,22 @@ class InventoryService extends BaseApiService {
   // MODULE: PRODUK
   // ===========================================================================
 
-  Future<List<Produk>> getProduk(String tenantID) async {
+  Future<List<Produk>> getProduk(String tenantID, {bool forceRefresh = false}) async {
+    if (forceRefresh) _cachedProduk = null;
+    
+    if (_cachedProduk != null) return _cachedProduk!;
+
     try {
-      print("📡 [InventoryService] Requesting Produk for Tenant: $tenantID"); // DEBUG REQUEST
+      Log.i('InventoryService', "📡 Requesting Produk for Tenant: $tenantID");
 
       final response = await dio.get(_pathProduk, queryParameters: {'tenantID': tenantID});
-      print("✅ [InventoryService] Produk Response Code: ${response.statusCode}"); // DEBUG STATUS
-
       final List rawList = unwrapData(response.data);
-      print("📦 [InventoryService] Total Produk Fetched: ${rawList.length}"); // DEBUG JUMLAH DATA
 
-      return rawList.map((json) => Produk.fromJson(json)).toList();
+      _cachedProduk = await compute(_parseProdukList, rawList);
+      Log.i('InventoryService', "📦 Total Produk Fetched & Cached: ${_cachedProduk!.length}");
+
+      return _cachedProduk!;
     } catch (e) {
-      print("🛑 [InventoryService] Error getProduk: $e"); // DEBUG ERROR
       Log.e('InventoryService', 'getProduk Error', error: e);
       throw ServerException('Gagal memuat produk');
     }
@@ -95,6 +109,7 @@ class InventoryService extends BaseApiService {
   Future<Produk> createProduk(Produk produk) async {
     try {
       final response = await dio.post(_pathProduk, data: produk.toJson());
+      _cachedProduk = null; // Invalidate cache
       return Produk.fromJson(unwrapData(response.data));
     } on DioException catch (e) {
       throw ServerException(e.response?.data['message'] ?? 'Gagal create produk');
@@ -136,9 +151,9 @@ class InventoryService extends BaseApiService {
       final response = await dio.post(
         _pathProduk,
         data: formData,
-        // onSendProgress: (count, total) => print('Upload: $count/$total'), // Bisa tambah progress bar nanti
       );
 
+      _cachedProduk = null; // Invalidate cache
       return Produk.fromJson(unwrapData(response.data));
 
     } on DioException catch (e) {
@@ -150,6 +165,7 @@ class InventoryService extends BaseApiService {
   Future<Produk> updateProduk(Produk produk) async {
     try {
       final response = await dio.put('$_pathProduk/${produk.id}', data: produk.toJson());
+      _cachedProduk = null; // Invalidate cache
       return Produk.fromJson(unwrapData(response.data));
     } catch (e) {
       rethrow;
@@ -158,18 +174,23 @@ class InventoryService extends BaseApiService {
 
   Future<void> deleteProduk(String id) async {
     await dio.delete('$_pathProduk/$id');
+    _cachedProduk = null; // Invalidate cache
   }
 
   // ===========================================================================
   // MODULE: BAHAN BAKU
   // ===========================================================================
 
-  Future<List<BahanBaku>> getBahanBaku(String tenantID) async {
-    try {
+  Future<List<BahanBaku>> getBahanBaku(String tenantID, {bool forceRefresh = false}) async {
+    if (forceRefresh) _cachedBahanBaku = null;
+    
+    if (_cachedBahanBaku != null) return _cachedBahanBaku!;
 
+    try {
       final response = await dio.get(_pathBahanBaku, queryParameters: {'tenantID': tenantID});
       final List raw = unwrapData(response.data);
-      return raw.map((e) => BahanBaku.fromJson(e)).toList();
+      _cachedBahanBaku = await compute(_parseBahanBakuList, raw);
+      return _cachedBahanBaku!;
     } catch (e) {
       throw ServerException('Gagal memuat bahan baku');
     }
@@ -178,6 +199,7 @@ class InventoryService extends BaseApiService {
   Future<BahanBaku> createBahanBaku(BahanBaku bahan) async {
     try {
       final response = await dio.post(_pathBahanBaku, data: bahan.toJson());
+      _cachedBahanBaku = null; // Invalidate cache
       return BahanBaku.fromJson(unwrapData(response.data));
     } catch (e) {
       throw ServerException('Gagal buat bahan baku');
@@ -187,6 +209,7 @@ class InventoryService extends BaseApiService {
   Future<BahanBaku> updateBahanBaku(BahanBaku bahan) async {
     try {
       final response = await dio.put('$_pathBahanBaku/${bahan.id}', data: bahan.toJson());
+      _cachedBahanBaku = null; // Invalidate cache
       return BahanBaku.fromJson(unwrapData(response.data));
     } catch (e) {
       rethrow;
@@ -195,5 +218,6 @@ class InventoryService extends BaseApiService {
 
   Future<void> deleteBahanBaku(String id) async {
     await dio.delete('$_pathBahanBaku/$id');
+    _cachedBahanBaku = null; // Invalidate cache
   }
 }

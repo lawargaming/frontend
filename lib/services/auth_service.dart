@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:produk_coba_coba/services/base_api_service.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
 import 'package:produk_coba_coba/src/core/models/akun.dart';
@@ -36,6 +35,8 @@ class AuthService extends BaseApiService {
       // Simpan Token agar request selanjutnya ter-autentikasi
       await storage.write(key: 'access_token', value: accessToken);
       await storage.write(key: 'refresh_token', value: refreshToken);
+
+      await storage.write(key: 'auth_type', value: 'OWNER');
 
       Log.s('AuthService', 'Token didapat. Mengambil profil user...');
 
@@ -191,17 +192,67 @@ class AuthService extends BaseApiService {
     }
   }
 
-  Future<Map<String, dynamic>> loginPin(String pin, String tenantID) async {
-    final body = {'pin': pin, 'tenantID': tenantID};
+  Future<Map<String, dynamic>> loginPin(String nama, String pin) async {
+    final body = {
+      'nama': nama,
+      'pin': pin,
+    };
+
     try {
-      final response = await dio.post('$_pathPengguna/pin-login', data: body);
+      // Endpoint yang benar sesuai backend penggunaRoute.js
+      final response = await dio.post('$_pathPengguna/auth/login', data: body);
       final data = response.data;
-      if (data['accessToken'] != null) {
-        await storage.write(key: 'pengguna_access_token', value: data['accessToken']);
+
+      // Ambil token dari response login karyawan
+      final accessToken = data['accessToken'];
+      final refreshToken = data['refreshToken'];
+
+      // Validasi & Simpan
+      if (accessToken != null) {
+        await storage.write(key: 'access_token', value: accessToken);
       }
-      return data;
+
+      if (refreshToken != null) {
+        await storage.write(key: 'refresh_token', value: refreshToken);
+      }
+
+      // [TAMBAHAN WAJIB] Menandakan yang login adalah EMPLOYEE (Karyawan)
+      await storage.write(key: 'auth_type', value: 'EMPLOYEE');
+
+      Log.s('AuthService', 'Login PIN Berhasil untuk $nama');
+
+      return data; // Return data user untuk diproses UI
     } on DioException catch (e) {
-      throw AuthException(e.response?.data['message'] ?? 'Login PIN Gagal');
+      if (e.response?.statusCode == 404) {
+        throw Exception("Endpoint login tidak ditemukan.");
+      } else if (e.response?.statusCode == 400) {
+        throw Exception(e.response?.data['message'] ?? "Nama atau PIN salah.");
+      }
+      rethrow;
     }
   }
+
+  // Endpoint: DELETE /api/akun/admin/users/:id
+  Future<void> deleteUser(String userId) async {
+    final String endpoint = '$_pathAkunAdmin/users/$userId';
+
+    Log.i('AuthService', '🗑️ [INIT] Menghapus user dengan ID: $userId');
+
+    try {
+      // PENTING: Header Authorization otomatis dihandle oleh Interceptor di BaseApiService
+      // jika Anda sudah login sebagai Admin.
+      final response = await dio.delete(endpoint);
+
+      if (response.statusCode == 200) {
+        Log.s('AuthService', '✅ [SUCCESS] User berhasil dihapus dari server');
+      } else {
+        throw ServerException('Gagal menghapus user. Status: ${response.statusCode}');
+      }
+    } on DioException catch (e) {
+      Log.e('AuthService', '🛑 [CRITICAL] Gagal menghapus user', error: e);
+      // Lempar error agar bisa ditangkap oleh UI untuk menampilkan SnackBar
+      throw ServerException(e.response?.data['message'] ?? 'Terjadi kesalahan koneksi');
+    }
+  }
+
 }

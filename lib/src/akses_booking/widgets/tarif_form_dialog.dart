@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:gap/gap.dart';
 
 // SERVICES & MODELS
@@ -156,7 +157,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(widget.existingData != null ? "Edit Aturan" : "Buat Aturan Baru", style: GoogleFonts.dmSans(fontSize: 20, fontWeight: FontWeight.bold, color: _textPrimary)),
+                Text(widget.existingData != null ? "Edit Aturan" : "Buat Aturan Baru", style: AppTextStyles.dmSansBold.copyWith(fontSize: 20.0, color: _textPrimary)),
                 IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, color: Colors.grey))
               ],
             ),
@@ -172,7 +173,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
                     TextField(
                       controller: _namaCtrl,
                       decoration: _inputDecor("Nama Tarif (Cth: Reguler Pagi)"),
-                      style: GoogleFonts.dmSans(fontWeight: FontWeight.bold),
+                      style: AppTextStyles.dmSansBold,
                     ),
                     const Gap(16),
 
@@ -229,7 +230,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
                     const Gap(24),
 
                     // TIPE ASET
-                    Text("Berlaku untuk Tipe Aset", style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.bold, color: _textSecondary)),
+                    Text("Berlaku untuk Tipe Aset", style: AppTextStyles.dmSansBold.copyWith(fontSize: 12.0, color: _textSecondary)),
                     const Gap(8),
                     Wrap(
                       spacing: 8, runSpacing: 8,
@@ -256,7 +257,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text("Prioritas (1-10)", style: GoogleFonts.dmSans(fontSize: 11, color: _textSecondary, fontWeight: FontWeight.bold)),
+                              Text("Prioritas (1-10)", style: AppTextStyles.dmSansBold.copyWith(fontSize: 11.0, color: _textSecondary)),
                               const Gap(8),
                               _buildQuantityInput(_prioritas, (v) => setState(() => _prioritas = v), 1, 10),
                             ],
@@ -267,7 +268,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text("Min Durasi (Min)", style: GoogleFonts.dmSans(fontSize: 11, color: _textSecondary, fontWeight: FontWeight.bold)),
+                              Text("Min Durasi (Min)", style: AppTextStyles.dmSansBold.copyWith(fontSize: 11.0, color: _textSecondary)),
                               const Gap(8),
                               _buildQuantityInput(_durasiMin, (v) => setState(() => _durasiMin = v), 15, 600, step: 15),
                             ],
@@ -277,7 +278,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
                     ),
 
                     const Gap(24),
-                    Text("Hari Aktif", style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.bold, color: _textSecondary)),
+                    Text("Hari Aktif", style: AppTextStyles.dmSansBold.copyWith(fontSize: 12.0, color: _textSecondary)),
                     const Gap(8),
                     // Day Dots Selector
                     Wrap(
@@ -373,7 +374,7 @@ class _TarifFormDialogState extends State<TarifFormDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
-              Text(time, style: GoogleFonts.dmSans(fontSize: 16, fontWeight: FontWeight.bold)),
+              Text(time, style: AppTextStyles.dmSans16w600.copyWith(fontWeight: FontWeight.bold)),
             ],
           )
         ],

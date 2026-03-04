@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:http/http.dart' as http; // Wajib untuk upload
@@ -309,7 +310,7 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: Text(widget.produk == null ? 'Tambah Produk' : 'Edit Produk', style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w600)),
+        title: Text(widget.produk == null ? 'Tambah Produk' : 'Edit Produk', style: AppTextStyles.w600_13.copyWith(color: Colors.black87)),
         backgroundColor: Colors.white,
         elevation: 0,
         foregroundColor: Colors.black87,
@@ -347,7 +348,7 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
                           children: [
                             Icon(Icons.add_a_photo_outlined, color: Colors.grey[400], size: 32),
                             const SizedBox(height: 8),
-                            Text("Upload Foto", style: GoogleFonts.poppins(color: Colors.grey[500], fontSize: 12))
+                            Text("Upload Foto", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey[500]))
                           ],
                         )
                             : null,
@@ -492,7 +493,7 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
                   ),
                   child: Text(
                       "Simpan Produk",
-                      style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white)
+                      style: AppTextStyles.poppinsWhite16w600
                   ),
                 ),
               ),
@@ -511,12 +512,8 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
       padding: const EdgeInsets.only(bottom: 12.0),
       child: Text(
         title.toUpperCase(),
-        style: GoogleFonts.poppins(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Colors.grey[500],
-            letterSpacing: 1.2
-        ),
+        style: AppTextStyles.heading1.copyWith(fontSize: 12.0, color: Colors.grey[500],
+            letterSpacing: 1.2),
       ),
     );
   }
@@ -550,7 +547,7 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
   InputDecoration _inputDecoration(String label, IconData icon) {
     return InputDecoration(
       labelText: label,
-      labelStyle: GoogleFonts.poppins(color: Colors.grey[600], fontSize: 14),
+      labelStyle: AppTextStyles.bodyLarge.copyWith(fontSize: 14.0, color: Colors.grey[600]),
       prefixIcon: Icon(icon, color: Colors.blue[300], size: 22),
       filled: true,
       fillColor: const Color(0xFFF9FAFB),

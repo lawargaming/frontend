@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
+import 'package:shimmer/shimmer.dart';
 
 // Models & Services
 import 'package:produk_coba_coba/src/inventori/models/produk.dart';
 import 'package:produk_coba_coba/src/inventori/screens/produk_form_screen.dart';
 import 'package:produk_coba_coba/services/inventory_service.dart';
+import 'package:produk_coba_coba/src/core/constants/permission_constants.dart';
+import 'package:produk_coba_coba/src/core/widgets/permission_guard.dart';
 
 class ProdukListScreen extends StatefulWidget {
   final String tenantID;
@@ -133,8 +136,8 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(produk.namaProduk, style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold)),
-                        Text("Stok: ${produk.stok}", style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600])),
+                        Text(produk.namaProduk, style: AppTextStyles.heading1.copyWith(fontSize: 18.0)),
+                        Text("Stok: ${produk.stok}", style: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[600])),
                       ],
                     ),
                   ),
@@ -142,24 +145,30 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
               ),
               const SizedBox(height: 32),
 
-              ListTile(
-                leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.edit_outlined, color: Colors.blue)),
-                title: Text("Edit Produk", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                subtitle: Text("Ubah nama, harga, atau resep", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _navigateToEditProduk(produk);
-                },
+              PermissionGuard(
+                permission: PermissionConstants.kelolaProduk,
+                child: ListTile(
+                  leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.edit_outlined, color: Colors.blue)),
+                  title: Text("Edit Produk", style: AppTextStyles.w600_13),
+                  subtitle: Text("Ubah nama, harga, atau resep", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _navigateToEditProduk(produk);
+                  },
+                ),
               ),
               const SizedBox(height: 8),
-              ListTile(
-                leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.delete_outline, color: Colors.red)),
-                title: Text("Hapus Produk", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.red)),
-                subtitle: Text("Data akan dihapus permanen", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
-                onTap: () {
-                  Navigator.pop(context);
-                  _confirmDelete(produk);
-                },
+              PermissionGuard(
+                permission: PermissionConstants.kelolaProduk,
+                child: ListTile(
+                  leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.red[50], borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.delete_outline, color: Colors.red)),
+                  title: Text("Hapus Produk", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.red)),
+                  subtitle: Text("Data akan dihapus permanen", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _confirmDelete(produk);
+                  },
+                ),
               ),
             ],
           ),
@@ -228,13 +237,12 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 5))],
             ),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: "Cari nama produk...",
-                hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
+                hintStyle: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[400]),
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
                 filled: true,
                 fillColor: const Color(0xFFF3F4F6),
@@ -247,9 +255,9 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
           // LIST CONTENT
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? _buildProdukSkeleton()
                 : _filteredProduk.isEmpty
-                ? Center(child: Text("Belum ada produk", style: GoogleFonts.poppins(color: Colors.grey)))
+                ? Center(child: Text("Belum ada produk", style: AppTextStyles.poppinsGrey11))
                 : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: _filteredProduk.length,
@@ -262,7 +270,6 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
-                    boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2))],
                   ),
                   child: Material(
                     color: Colors.transparent,
@@ -300,7 +307,7 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
                                   ),
                                   Text(
                                     _currencyFormatter.format(produk.hargaJual ?? 0),
-                                    style: GoogleFonts.poppins(color: Colors.blue[700], fontWeight: FontWeight.w600, fontSize: 13),
+                                    style: AppTextStyles.w600_16.copyWith(fontSize: 13.0, color: Colors.blue[700]),
                                   ),
                                 ],
                               ),
@@ -323,18 +330,65 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
                       ),
                     ),
                   ),
-                ).animate().fadeIn().slideY(begin: 0.1);
+                );
               },
             ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _navigateToAddProduk,
-        backgroundColor: Colors.blue[800],
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: Text("Produk Baru", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
+      floatingActionButton: PermissionGuard(
+        permission: PermissionConstants.kelolaProduk,
+        child: FloatingActionButton.extended(
+          onPressed: _navigateToAddProduk,
+          backgroundColor: Colors.blue[800],
+          icon: const Icon(Icons.add, color: Colors.white),
+          label: Text("Produk Baru", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.white)),
+        ),
       ),
+    );
+  }
+
+  Widget _buildProdukSkeleton() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: 6,
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Shimmer.fromColors(
+              baseColor: Colors.grey[200]!,
+              highlightColor: Colors.grey[100]!,
+              child: Row(
+                children: [
+                  Container(
+                    width: 60, height: 60,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(width: double.infinity, height: 16, color: Colors.white),
+                        const SizedBox(height: 8),
+                        Container(width: 100, height: 14, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Container(width: 40, height: 14, color: Colors.white),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

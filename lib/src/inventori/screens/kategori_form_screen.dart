@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
 
 class KategoriFormScreen extends StatefulWidget {
@@ -147,7 +148,7 @@ class _KategoriFormScreenState extends State<KategoriFormScreen> {
                   ),
                   child: Text(
                     'Simpan Data',
-                    style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                    style: AppTextStyles.poppinsWhite16w600,
                   ),
                 ),
               ),
@@ -163,12 +164,8 @@ class _KategoriFormScreenState extends State<KategoriFormScreen> {
   Widget _buildLabel(String text) {
     return Text(
       text.toUpperCase(),
-      style: GoogleFonts.poppins(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: Colors.grey[500],
-          letterSpacing: 1.2
-      ),
+      style: AppTextStyles.heading1.copyWith(fontSize: 12.0, color: Colors.grey[500],
+          letterSpacing: 1.2),
     );
   }
 
@@ -184,12 +181,12 @@ class _KategoriFormScreenState extends State<KategoriFormScreen> {
       controller: controller,
       maxLines: maxLines,
       validator: validator,
-      style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w500),
+      style: AppTextStyles.bodyLarge.copyWith(color: Colors.black87, fontWeight: FontWeight.w500),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: GoogleFonts.poppins(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
-        labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+        hintStyle: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
+        labelStyle: AppTextStyles.poppinsGrey11.copyWith(color: Colors.grey[600]),
         prefixIcon: Icon(icon, color: Colors.purple[300]),
         filled: true,
         fillColor: const Color(0xFFF9FAFB), // Abu sangat muda, modern look

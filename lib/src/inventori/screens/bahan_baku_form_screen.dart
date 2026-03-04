@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
 
 class BahanBakuFormScreen extends StatefulWidget {
@@ -147,7 +148,7 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
                       icon: const Icon(Icons.arrow_drop_down_circle, color: Colors.green),
                       decoration: InputDecoration(
                         labelText: "Satuan",
-                        labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+                        labelStyle: AppTextStyles.poppinsGrey11.copyWith(color: Colors.grey[600]),
                         filled: true,
                         fillColor: const Color(0xFFF9FAFB),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
@@ -155,7 +156,7 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
                         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Colors.green, width: 1.5)),
                         contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
                       ),
-                      style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w500),
+                      style: AppTextStyles.bodyLarge.copyWith(color: Colors.black87, fontWeight: FontWeight.w500),
                       items: _satuanOptions.map((String value) {
                         return DropdownMenuItem<String>(
                           value: value,
@@ -189,7 +190,7 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
                   ),
                   child: Text(
                     'Simpan Data',
-                    style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                    style: AppTextStyles.poppinsWhite16w600,
                   ),
                 ),
               ),
@@ -205,12 +206,8 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
   Widget _buildLabel(String text) {
     return Text(
       text.toUpperCase(),
-      style: GoogleFonts.poppins(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: Colors.grey[500],
-          letterSpacing: 1.2
-      ),
+      style: AppTextStyles.heading1.copyWith(fontSize: 12.0, color: Colors.grey[500],
+          letterSpacing: 1.2),
     );
   }
 
@@ -226,12 +223,12 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
       controller: controller,
       keyboardType: isNumber ? TextInputType.number : TextInputType.text,
       validator: validator,
-      style: GoogleFonts.poppins(color: Colors.black87, fontWeight: FontWeight.w500),
+      style: AppTextStyles.bodyLarge.copyWith(color: Colors.black87, fontWeight: FontWeight.w500),
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        hintStyle: GoogleFonts.poppins(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
-        labelStyle: GoogleFonts.poppins(color: Colors.grey[600]),
+        hintStyle: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[400], fontSize: 14, fontWeight: FontWeight.normal),
+        labelStyle: AppTextStyles.poppinsGrey11.copyWith(color: Colors.grey[600]),
         prefixIcon: Icon(icon, color: Colors.green[300]), // Ikon hijau muda
         filled: true,
         fillColor: const Color(0xFFF9FAFB),

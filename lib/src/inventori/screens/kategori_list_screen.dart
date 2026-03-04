@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart'; // Pastikan package ini ada
-import 'package:flutter/foundation.dart'; // Untuk kDebugMode
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shimmer/shimmer.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 
 // Import Model & Service
 import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
@@ -138,43 +140,30 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
   }
 
   // --- DELETE LOGIC ---
-  void _confirmDelete(Kategori kategori) {
+  void _confirmDelete(Kategori kategori) async {
     if (kDebugMode) print('[Debug] Dialog: Konfirmasi hapus ${kategori.namaKategori}');
 
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text("Hapus Kategori?"),
-        content: Text("Anda yakin ingin menghapus '${kategori.namaKategori}'? Data tidak bisa dikembalikan.", style: GoogleFonts.poppins()),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text("Batal", style: TextStyle(color: Colors.grey))
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, elevation: 0),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              if (kategori.id != null) {
-                try {
-                  if (kDebugMode) print('[Debug] Menghapus ID: ${kategori.id}');
-                  await _apiService.deleteKategori(kategori.id!);
-                  _loadKategori();
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kategori dihapus')));
-                } catch (e) {
-                  if (kDebugMode) print('[Debug] Error Delete: $e');
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
-                }
-              } else {
-                if (kDebugMode) print('[Error] ID Kategori null, tidak bisa hapus.');
-              }
-            },
-            child: const Text("Hapus", style: TextStyle(color: Colors.white)),
-          )
-        ],
-      ),
+    final confirmed = await AppOverlayDialog.showConfirm(
+      context,
+      title: 'Hapus Kategori?',
+      message: "Anda yakin ingin menghapus '${kategori.namaKategori}'? Data tidak bisa dikembalikan.",
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
     );
+
+    if (confirmed && kategori.id != null) {
+      try {
+        if (kDebugMode) print('[Debug] Menghapus ID: ${kategori.id}');
+        await _apiService.deleteKategori(kategori.id!);
+        _loadKategori();
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kategori dihapus')));
+      } catch (e) {
+        if (kDebugMode) print('[Debug] Error Delete: $e');
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
+      }
+    } else if (kategori.id == null) {
+      if (kDebugMode) print('[Error] ID Kategori null, tidak bisa hapus.');
+    }
   }
 
   // --- MODERN ACTION SHEET (Menu Bawah) ---
@@ -195,8 +184,8 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
               const SizedBox(height: 24),
 
               // Judul Item
-              Text(kategori.namaKategori, style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold)),
-              Text("Kode: ${kategori.kodeKategori}", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+              Text(kategori.namaKategori, style: AppTextStyles.heading1.copyWith(fontSize: 18.0)),
+              Text("Kode: ${kategori.kodeKategori}", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
               const SizedBox(height: 24),
 
               // Tombol Edit
@@ -207,8 +196,8 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
                   decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)),
                   child: const Icon(Icons.edit_outlined, color: Colors.blue),
                 ),
-                title: Text("Edit Kategori", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                subtitle: Text("Ubah nama atau kode", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                title: Text("Edit Kategori", style: AppTextStyles.w600_13),
+                subtitle: Text("Ubah nama atau kode", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
                 onTap: () {
                   Navigator.pop(context);
                   _navigateToEditKategori(kategori);
@@ -226,7 +215,7 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
                   child: const Icon(Icons.delete_outline, color: Colors.red),
                 ),
                 title: Text("Hapus Kategori", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.red)),
-                subtitle: Text("Data tidak bisa dikembalikan", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                subtitle: Text("Data tidak bisa dikembalikan", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
                 onTap: () {
                   Navigator.pop(context);
                   _confirmDelete(kategori);
@@ -263,14 +252,13 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 5))],
             ),
             child: TextField(
               controller: _searchController,
               style: GoogleFonts.poppins(),
               decoration: InputDecoration(
                 hintText: "Cari kategori...",
-                hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
+                hintStyle: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[400]),
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
                 filled: true,
                 fillColor: const Color(0xFFF3F4F6),
@@ -283,14 +271,14 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
           // 2. List Content
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? _buildKategoriSkeleton()
                 : _filteredKategori.isEmpty
                 ? Center(child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.category_outlined, size: 64, color: Colors.grey[300]),
                 const SizedBox(height: 16),
-                Text("Belum ada kategori", style: GoogleFonts.poppins(color: Colors.grey)),
+                Text("Belum ada kategori", style: AppTextStyles.poppinsGrey11),
               ],
             ))
                 : ListView.builder(
@@ -322,7 +310,6 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2))],
       ),
       child: Material(
         color: Colors.transparent,
@@ -356,7 +343,7 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
                       const SizedBox(height: 2),
                       Text(
                         "Kode: ${kategori.kodeKategori}",
-                        style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey[500]),
+                        style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey[500]),
                       ),
                     ],
                   ),
@@ -369,6 +356,50 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
           ),
         ),
       ),
-    ).animate().fadeIn().slideY(begin: 0.1);
+    );
+  }
+
+  Widget _buildKategoriSkeleton() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: 8,
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Shimmer.fromColors(
+              baseColor: Colors.grey[200]!,
+              highlightColor: Colors.grey[100]!,
+              child: Row(
+                children: [
+                  Container(
+                    width: 48, height: 48,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(width: 150, height: 16, color: Colors.white),
+                        const SizedBox(height: 8),
+                        Container(width: 80, height: 12, color: Colors.white),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Container(width: 24, height: 24, color: Colors.white),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:gap/gap.dart';
 
@@ -8,6 +9,10 @@ import 'package:gap/gap.dart';
 import 'package:produk_coba_coba/services/booking_service.dart';
 import 'package:produk_coba_coba/services/pelanggan_service.dart';
 import 'package:produk_coba_coba/services/accounting_service.dart';
+
+// UTILS
+import 'package:produk_coba_coba/src/core/utils/logger.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 
 // MODELS
 import 'package:produk_coba_coba/src/akses_booking/models/aset.dart';
@@ -76,6 +81,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
   bool _isSubmitting = false;
 
   bool get _isEditMode => widget.existingBooking != null;
+  bool get _isFormValid => _selectedPelanggan != null && _selectedAsetId != null;
 
   @override
   void initState() {
@@ -108,6 +114,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
   }
 
   Future<void> _loadDependencies() async {
+    Log.i('CreateBookingDialog', 'START _loadDependencies');
     try {
       final results = await Future.wait([
         _pelangganService.getAllPelanggan(widget.tenantID),
@@ -120,12 +127,16 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
           _pelangganList = results[0] as List<Pelanggan>;
           _asetList = results[1] as List<Aset>;
           _tarifList = results[2] as List<Tarif>;
+          Log.d('CreateBookingDialog', 'Dependencies loaded: ${_pelangganList.length} pelanggan, ${_asetList.length} aset, ${_tarifList.length} tarif');
 
           // Set Selected Pelanggan jika Edit Mode
           if (_isEditMode && widget.existingBooking?.dataPelanggan != null) {
             try {
               _selectedPelanggan = _pelangganList.firstWhere((p) => p.id == widget.existingBooking!.dataPelanggan);
-            } catch (_) {}
+              Log.d('CreateBookingDialog', 'EditMode: Selected Pelanggan = ${_selectedPelanggan?.namaPelanggan}');
+            } catch (_) {
+              Log.w('CreateBookingDialog', 'EditMode: Pelanggan ID ${widget.existingBooking!.dataPelanggan} not found in list');
+            }
           }
         });
 
@@ -137,6 +148,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
         }
       }
     } catch (e) {
+      Log.e('CreateBookingDialog', 'ERROR _loadDependencies', error: e);
       if (mounted) setState(() => _isLoadingInit = false);
     }
   }
@@ -216,6 +228,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
   }
 
   void _calculateBill() {
+    Log.d('CreateBookingDialog', 'START _calculateBill');
     if (_selectedAsetId == null) {
       _hourlyRate = 0;
       _subtotal = 0;
@@ -246,15 +259,20 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
     double inputDisc = double.tryParse(_discountCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
     _discount = inputDisc;
     _grandTotal = (_subtotal - _discount).clamp(0, double.infinity);
+    
+    Log.d('CreateBookingDialog', 'END _calculateBill | Rate: $_hourlyRate | Subtotal: $_subtotal | GrandTotal: $_grandTotal');
   }
 
   Future<void> _submit() async {
+    Log.i('CreateBookingDialog', 'START _submit');
     if (_selectedPelanggan == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pilih Pelanggan dulu!")));
+      Log.w('CreateBookingDialog', 'Submit aborted: No Pelanggan selected');
+      AppOverlayDialog.showWarning(context, message: "Pilih Pelanggan dulu!");
       return;
     }
     if (_selectedAsetId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pilih Aset (Meja/Unit) dulu!")));
+      Log.w('CreateBookingDialog', 'Submit aborted: No Aset selected');
+      AppOverlayDialog.showWarning(context, message: "Pilih Aset (Meja/Unit) dulu!");
       return;
     }
 
@@ -275,7 +293,10 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
       final aset = _asetList.firstWhere((a) => a.id == _selectedAsetId);
       final tarif = _findBestTarif(aset, startDateTime);
 
-      if (tarif == null) throw Exception("Tidak ada tarif tersedia untuk jam/hari ini.");
+      if (tarif == null) {
+        Log.e('CreateBookingDialog', 'Tarif is null for combination Aset & StartTime');
+        throw Exception("Tidak ada tarif tersedia untuk jam/hari ini.");
+      }
 
       final bookingPayload = SesiBooking(
         id: widget.existingBooking?.id,
@@ -290,16 +311,25 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
         status: 'Aktif',
       );
 
+      Log.d('CreateBookingDialog', 'Payload to send: ${bookingPayload.toJson()}');
+
       if (_isEditMode) {
         await _bookingService.updateBooking(bookingPayload);
+        Log.i('CreateBookingDialog', 'Booking updated successfully');
       } else {
         await _bookingService.createBooking(bookingPayload);
+        Log.i('CreateBookingDialog', 'Booking created successfully');
       }
 
       if (mounted) Navigator.pop(context, true);
 
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Gagal: $e"), backgroundColor: Colors.red));
+      Log.e('CreateBookingDialog', 'ERROR during submit', error: e);
+      if (mounted) {
+        // Parse error message — hapus prefix "Exception: " jika ada
+        String errMsg = e.toString().replaceFirst('Exception: ', '');
+        AppOverlayDialog.showError(context, title: "Booking Gagal", message: errMsg);
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -325,17 +355,39 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
               children: [
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: TextField(
-                    decoration: InputDecoration(
-                      hintText: "Cari nama pelanggan...",
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: bgField,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                    ),
-                    onChanged: (val) {
-                      // Implement local search filter if needed
-                    },
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          decoration: InputDecoration(
+                            hintText: "Cari nama pelanggan...",
+                            prefixIcon: const Icon(Icons.search),
+                            filled: true,
+                            fillColor: bgField,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                          ),
+                          onChanged: (val) {
+                            // Implement local search filter if needed
+                          },
+                        ),
+                      ),
+                      const Gap(12),
+                      InkWell(
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          _showAddPelangganForm();
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: accentColor,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white),
+                        ),
+                      )
+                    ],
                   ),
                 ),
                 Expanded(
@@ -349,9 +401,9 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                           backgroundColor: accentColor.withOpacity(0.1),
                           child: Text(p.namaPelanggan[0], style: TextStyle(color: accentColor, fontWeight: FontWeight.bold)),
                         ),
-                        title: Text(p.namaPelanggan, style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                        title: Text(p.namaPelanggan, style: AppTextStyles.w600_13),
                         // [FIX]: Menggunakan tipePelanggan karena nomorTelepon tidak ada di Model
-                        subtitle: Text(p.tipePelanggan.toUpperCase(), style: GoogleFonts.poppins(fontSize: 12)),
+                        subtitle: Text(p.tipePelanggan.toUpperCase(), style: AppTextStyles.bodySmall),
                         onTap: () {
                           setState(() => _selectedPelanggan = p);
                           Navigator.pop(ctx);
@@ -365,6 +417,125 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
           },
         );
       },
+    );
+  }
+
+  void _showAddPelangganForm() {
+    final formKeyNewPelanggan = GlobalKey<FormState>();
+    final namaCtrl = TextEditingController();
+    final teleponCtrl = TextEditingController();
+    String tipePelanggan = 'umum';
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (modalCtx) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(modalCtx).viewInsets.bottom,
+                left: 24,
+                right: 24,
+                top: 24,
+              ),
+              child: Form(
+                key: formKeyNewPelanggan,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text("Tambah Pelanggan Baru", style: AppTextStyles.heading1.copyWith(fontSize: 18.0, color: primaryColor)),
+                        IconButton(onPressed: () => Navigator.pop(modalCtx), icon: const Icon(Icons.close)),
+                      ],
+                    ),
+                    const Gap(16),
+                    TextFormField(
+                      controller: namaCtrl,
+                      decoration: InputDecoration(
+                        labelText: "Nama Pelanggan",
+                        filled: true, fillColor: bgField,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      ),
+                      validator: (val) => val == null || val.trim().isEmpty ? "Nama wajib diisi" : null,
+                    ),
+                    const Gap(16),
+                    TextFormField(
+                      controller: teleponCtrl,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: "Nomor Telepon (Opsional)",
+                        filled: true, fillColor: bgField,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      ),
+                    ),
+                    const Gap(16),
+                    DropdownButtonFormField<String>(
+                      value: tipePelanggan,
+                      decoration: InputDecoration(
+                        labelText: "Tipe Pelanggan",
+                        filled: true, fillColor: bgField,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)
+                      ),
+                      items: ["umum", "member", "korporat"].map((s) => DropdownMenuItem(value: s, child: Text(s.toUpperCase()))).toList(),
+                      onChanged: (val) => setModalState(() => tipePelanggan = val!),
+                    ),
+                    const Gap(32),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accentColor,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))
+                        ),
+                        onPressed: isSaving ? null : () async {
+                          if (!formKeyNewPelanggan.currentState!.validate()) return;
+                          
+                          setModalState(() => isSaving = true);
+                          try {
+                            final newPelangganData = Pelanggan(
+                              tenantID: widget.tenantID,
+                              namaPelanggan: namaCtrl.text.trim(),
+                              tipePelanggan: tipePelanggan,
+                              nomorHp: teleponCtrl.text.trim().isNotEmpty ? teleponCtrl.text.trim() : null,
+                            );
+                            
+                            final savedPelanggan = await _pelangganService.createPelanggan(newPelangganData);
+                            
+                            if (mounted) {
+                              setState(() {
+                                _pelangganList.add(savedPelanggan);
+                                _selectedPelanggan = savedPelanggan;
+                              });
+                              Navigator.pop(modalCtx);
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Pelanggan berhasil ditambahkan!", style: TextStyle(color: Colors.white)), backgroundColor: Colors.green));
+                            }
+                          } catch (e) {
+                            AppOverlayDialog.showError(context, message: e.toString());
+                          } finally {
+                            if (mounted) setModalState(() => isSaving = false);
+                          }
+                        },
+                        child: isSaving 
+                            ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : Text("Simpan Pelanggan", style: GoogleFonts.poppins(fontWeight: FontWeight.bold, color: Colors.white)),
+                      ),
+                    ),
+                    const Gap(24),
+                  ],
+                ),
+              ),
+            );
+          }
+        );
+      }
     );
   }
 
@@ -394,7 +565,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
             Expanded(
               flex: 3,
               child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
+                physics: const ClampingScrollPhysics(),
                 child: _buildFormSection(), // Aman dari overflow sekarang
               ),
             ),
@@ -418,7 +589,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text("Reservasi Baru", style: GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text("Reservasi Baru", style: AppTextStyles.bold16),
                   IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close))
                 ],
               ),
@@ -437,24 +608,26 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
             // Footer Mobile Sticky
             Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: Colors.white, boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: const Offset(0, -4))]),
+              decoration: BoxDecoration(color: Colors.white,),
               child: Row(
                 children: [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text("Total Bayar", style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
+                      Text("Total Bayar", style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey)),
                       Text(NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(_grandTotal),
-                          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.bold, color: primaryColor)),
+                          style: AppTextStyles.heading1.copyWith(fontSize: 16.0, color: primaryColor)),
                     ],
                   ),
                   const Spacer(),
                   ElevatedButton(
-                    onPressed: _isSubmitting ? null : _submit,
+                    onPressed: (_isSubmitting || !_isFormValid) ? null : _submit,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: accentColor,
-                      foregroundColor: Colors.white,
+                      backgroundColor: _isFormValid ? accentColor : Colors.grey[300],
+                      foregroundColor: _isFormValid ? Colors.white : Colors.grey[500],
+                      disabledBackgroundColor: Colors.grey[300],
+                      disabledForegroundColor: Colors.grey[500],
                       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
@@ -478,13 +651,13 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isMobile) ...[
-            Text(_isEditMode ? "Edit Reservasi" : "Buat Reservasi", style: GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: primaryColor)),
-            Text("Isi detail pelanggan dan aset di bawah", style: GoogleFonts.poppins(color: Colors.grey)),
+            Text(_isEditMode ? "Edit Reservasi" : "Buat Reservasi", style: AppTextStyles.heading1.copyWith(fontSize: 24.0, color: primaryColor)),
+            Text("Isi detail pelanggan dan aset di bawah", style: AppTextStyles.poppinsGrey11),
             const Gap(32),
           ],
 
           // 1. Pelanggan Selection (Custom Mock Input)
-          Text("INFORMASI TAMU", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400], letterSpacing: 1)),
+          Text("INFORMASI TAMU", style: AppTextStyles.heading1.copyWith(fontSize: 11.0, color: Colors.grey[400], letterSpacing: 1)),
           const Gap(12),
           InkWell(
             onTap: _showPelangganSelector,
@@ -513,7 +686,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                           style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: _selectedPelanggan != null ? primaryColor : Colors.grey),
                         ),
                         if (_selectedPelanggan != null)
-                          Text(_selectedPelanggan?.tipePelanggan ?? "Umum", style: GoogleFonts.poppins(fontSize: 11, color: Colors.grey)),
+                          Text(_selectedPelanggan?.tipePelanggan ?? "Umum", style: AppTextStyles.poppinsGrey11),
                       ],
                     ),
                   ),
@@ -526,7 +699,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
           const Gap(24),
 
           // 2. Asset Grid Selector
-          Text("PILIH ASET / UNIT", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400], letterSpacing: 1)),
+          Text("PILIH ASET / UNIT", style: AppTextStyles.heading1.copyWith(fontSize: 11.0, color: Colors.grey[400], letterSpacing: 1)),
           const Gap(12),
           SizedBox(
             height: 140, // Height for Grid
@@ -591,7 +764,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
           const Gap(24),
 
           // 3. Time & Duration
-          Text("WAKTU & DURASI", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400], letterSpacing: 1)),
+          Text("WAKTU & DURASI", style: AppTextStyles.heading1.copyWith(fontSize: 11.0, color: Colors.grey[400], letterSpacing: 1)),
           const Gap(12),
 
           Row(
@@ -618,12 +791,12 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text("Mulai Jam", style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
+                        Text("Mulai Jam", style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey)),
                         Row(
                           children: [
                             Text(
                               "${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}",
-                              style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor),
+                              style: AppTextStyles.heading1.copyWith(fontSize: 20.0, color: primaryColor),
                             ),
                             const Spacer(),
                             const Icon(Icons.access_time_filled, size: 20, color: Colors.grey),
@@ -649,12 +822,12 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("Selesai (Otomatis)", style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey)),
+                      Text("Selesai (Otomatis)", style: AppTextStyles.bodyLarge.copyWith(fontSize: 10.0, color: Colors.grey)),
                       Row(
                         children: [
                           Text(
                             "${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}",
-                            style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.grey[700]),
+                            style: AppTextStyles.heading1.copyWith(fontSize: 20.0, color: Colors.grey[700]),
                           ),
                         ],
                       )
@@ -677,7 +850,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                 int hours = idx + 1;
                 bool isSel = _durationHours == hours;
                 return ChoiceChip(
-                  label: Text("$hours Jam", style: GoogleFonts.poppins(fontSize: 12, color: isSel ? Colors.white : Colors.black87)),
+                  label: Text("$hours Jam", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: isSel ? Colors.white : Colors.black87)),
                   selected: isSel,
                   selectedColor: primaryColor,
                   backgroundColor: Colors.white,
@@ -715,9 +888,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 15, offset: const Offset(0, 5))]
-          ),
+              borderRadius: BorderRadius.circular(20),),
           child: Column(
             children: [
               _buildBillRow("Tarif per Jam", currency.format(_hourlyRate)),
@@ -733,7 +904,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
 
         // Config Tambahan (Diskon & Status)
         if (_isEditMode) ...[
-          Text("PEMBAYARAN", style: GoogleFonts.poppins(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.grey[400])),
+          Text("PEMBAYARAN", style: AppTextStyles.heading1.copyWith(fontSize: 11.0, color: Colors.grey[400])),
           const Gap(12),
           TextField(
             controller: _discountCtrl,
@@ -770,7 +941,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
               children: [
                 Text(
                     "Rincian Biaya",
-                    style: GoogleFonts.poppins(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor)
+                    style: AppTextStyles.heading1.copyWith(fontSize: 20.0, color: primaryColor)
                 ),
                 IconButton(
                   onPressed: () => Navigator.pop(context),
@@ -806,15 +977,17 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text("Total Tagihan", style: GoogleFonts.poppins(color: Colors.white70, fontSize: 12)),
-                      Text(currency.format(_grandTotal), style: GoogleFonts.poppins(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                      Text("Total Tagihan", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.white70)),
+                      Text(currency.format(_grandTotal), style: AppTextStyles.bodyLarge.copyWith(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
                     ],
                   ),
                   ElevatedButton(
-                    onPressed: _isSubmitting ? null : _submit,
+                    onPressed: (_isSubmitting || !_isFormValid) ? null : _submit,
                     style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: primaryColor,
+                        backgroundColor: _isFormValid ? Colors.white : Colors.white38,
+                        foregroundColor: _isFormValid ? primaryColor : Colors.grey,
+                        disabledBackgroundColor: Colors.white38,
+                        disabledForegroundColor: Colors.grey,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16)
                     ),
@@ -832,8 +1005,8 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: GoogleFonts.poppins(color: Colors.grey[600], fontSize: 14)),
-        Text(value, style: GoogleFonts.poppins(color: primaryColor, fontWeight: isBold ? FontWeight.bold : FontWeight.w500, fontSize: 14)),
+        Text(label, style: AppTextStyles.bodyLarge.copyWith(fontSize: 14.0, color: Colors.grey[600])),
+        Text(value, style: AppTextStyles.bodyLarge.copyWith(color: primaryColor, fontWeight: isBold ? FontWeight.bold : FontWeight.w500, fontSize: 14)),
       ],
     );
   }

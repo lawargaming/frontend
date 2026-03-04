@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:produk_coba_coba/services/base_api_service.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
 import 'package:produk_coba_coba/src/core/errors/exceptions.dart';
@@ -166,23 +165,26 @@ class CoreService extends BaseApiService {
     }
   }
 
-  Future<bool> verifyPenggunaPin(String penggunaId, String pin, String tenantId) async {
-    final url = "$_pathPengguna/pin-login";
+  Future<bool> verifyPenggunaPin(String nama, String pin, String tenantId) async {
+    final url = "$_pathPengguna/pin-login"; // Pastikan path ini benar (/api/pengguna/pin-login)
+
     final body = {
-      "penggunaID": penggunaId,
+      "nama": nama, // <-- INI YANG PENTING (Backend butuh nama untuk query user)
       "pin": pin,
-      "tenantID": tenantId
+      "tenantID": tenantId // Opsional tapi baik disertakan untuk konteks
     };
 
     try {
       final response = await dio.post(url, data: body);
 
       if (response.statusCode == 200) {
+        // Jika sukses, backend mengembalikan token baru. Simpan token tersebut.
         await _checkAndSaveToken(response.data);
         return true;
       }
       return false;
     } catch (e) {
+      Log.e('CoreService', 'Verifikasi PIN Gagal', error: e);
       return false;
     }
   }

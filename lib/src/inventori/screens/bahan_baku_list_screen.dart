@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter/foundation.dart'; // Untuk kDebugMode
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shimmer/shimmer.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 
 // Models & Services
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
@@ -116,8 +118,8 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
               const SizedBox(height: 20),
 
               // Header Item
-              Text(bahan.namaBahan, style: GoogleFonts.poppins(fontSize: 18, fontWeight: FontWeight.bold)),
-              Text("Stok: ${bahan.stok} ${bahan.satuan}", style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey[600])),
+              Text(bahan.namaBahan, style: AppTextStyles.heading1.copyWith(fontSize: 18.0)),
+              Text("Stok: ${bahan.stok} ${bahan.satuan}", style: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[600])),
               const SizedBox(height: 24),
 
               // Tombol Edit
@@ -127,7 +129,7 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
                   decoration: BoxDecoration(color: Colors.blue[50], borderRadius: BorderRadius.circular(10)),
                   child: const Icon(Icons.edit_outlined, color: Colors.blue),
                 ),
-                title: Text("Edit Data", style: GoogleFonts.poppins(fontWeight: FontWeight.w600)),
+                title: Text("Edit Data", style: AppTextStyles.w600_13),
                 onTap: () {
                   Navigator.pop(context);
                   _navigateToEdit(bahan);
@@ -144,7 +146,7 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
                   child: const Icon(Icons.delete_outline, color: Colors.red),
                 ),
                 title: Text("Hapus Data", style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.red)),
-                subtitle: Text("Aksi ini tidak dapat dibatalkan", style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey)),
+                subtitle: Text("Aksi ini tidak dapat dibatalkan", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
                 onTap: () {
                   Navigator.pop(context);
                   _confirmDelete(bahan);
@@ -181,37 +183,24 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
     }
   }
 
-  void _confirmDelete(BahanBaku bahan) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text("Hapus Bahan Baku?"),
-        content: Text("Anda yakin ingin menghapus '${bahan.namaBahan}'?", style: GoogleFonts.poppins()),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text("Batal", style: TextStyle(color: Colors.grey))
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, elevation: 0),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              if (bahan.id != null) {
-                try {
-                  await _apiService.deleteBahanBaku(bahan.id!);
-                  _loadBahanBaku();
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data dihapus')));
-                } catch (e) {
-                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
-                }
-              }
-            },
-            child: const Text("Hapus", style: TextStyle(color: Colors.white)),
-          )
-        ],
-      ),
+  void _confirmDelete(BahanBaku bahan) async {
+    final confirmed = await AppOverlayDialog.showConfirm(
+      context,
+      title: 'Hapus Bahan Baku?',
+      message: "Anda yakin ingin menghapus '${bahan.namaBahan}'?",
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
     );
+
+    if (confirmed && bahan.id != null) {
+      try {
+        await _apiService.deleteBahanBaku(bahan.id!);
+        _loadBahanBaku();
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data dihapus')));
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
+      }
+    }
   }
 
   @override
@@ -238,13 +227,12 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 5))],
             ),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: "Cari bahan baku...",
-                hintStyle: GoogleFonts.poppins(color: Colors.grey[400]),
+                hintStyle: AppTextStyles.bodyLarge.copyWith(color: Colors.grey[400]),
                 prefixIcon: const Icon(Icons.search, color: Colors.grey),
                 filled: true,
                 fillColor: const Color(0xFFF3F4F6),
@@ -257,14 +245,14 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
           // 2. LIST CONTENT
           Expanded(
             child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
+                ? _buildBahanSkeleton()
                 : _filteredBahan.isEmpty
                 ? Center(child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.grass_outlined, size: 64, color: Colors.grey[300]),
                 const SizedBox(height: 16),
-                Text("Belum ada bahan baku", style: GoogleFonts.poppins(color: Colors.grey)),
+                Text("Belum ada bahan baku", style: AppTextStyles.poppinsGrey11),
               ],
             ))
                 : ListView.builder(
@@ -295,7 +283,6 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 8, offset: const Offset(0, 2))],
       ),
       child: Material(
         color: Colors.transparent,
@@ -337,11 +324,7 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
                         ),
                         child: Text(
                           "Stok: ${bahan.stok} ${bahan.satuan}",
-                          style: GoogleFonts.poppins(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: isStokAman ? Colors.green[700] : Colors.red[700]
-                          ),
+                          style: AppTextStyles.bodyLarge.copyWith(fontSize: 11.0, color: isStokAman ? Colors.green[700] : Colors.red[700]),
                         ),
                       )
                     ],
@@ -354,6 +337,44 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
           ),
         ),
       ),
-    ).animate().fadeIn().slideY(begin: 0.1);
+    );
+  }
+
+  Widget _buildBahanSkeleton() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: 8,
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Shimmer.fromColors(
+              baseColor: Colors.grey[200]!,
+              highlightColor: Colors.grey[100]!,
+              child: Row(
+                children: [
+                  Container(width: 50, height: 50, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12))),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(width: 180, height: 16, color: Colors.white),
+                        const SizedBox(height: 8),
+                        Container(width: 90, height: 18, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(6))),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Container(width: 24, height: 24, color: Colors.white),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 }

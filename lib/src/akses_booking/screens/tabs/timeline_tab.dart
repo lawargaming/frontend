@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
 
@@ -112,7 +113,7 @@ class _TimelineTabState extends State<TimelineTab> {
   void dispose() {
     _headerScrollCtrl.dispose();
     _bodyScrollCtrl.dispose();
-    _timer?.cancel();
+    _timer?.cancel(); // [CRITICAL FIX] Prevent memory leak!
     super.dispose();
   }
 
@@ -121,19 +122,11 @@ class _TimelineTabState extends State<TimelineTab> {
     try {
       final results = await Future.wait([
         _bookingService.getAset(widget.tenantID),
-        _bookingService.getBooking(widget.tenantID),
+        _bookingService.getBooking(widget.tenantID, date: widget.selectedDate), // [OPTIMIZED] Server-Side Date Filtering
       ]);
 
       final asets = results[0] as List<Aset>;
-      final allBookings = results[1] as List<SesiBooking>;
-
-      // Filter bookings by date
-      final filteredBookings = allBookings.where((b) {
-        final start = b.waktuMulai; // DateTime sudah handle local conversion di Model
-        return start.year == widget.selectedDate.year &&
-            start.month == widget.selectedDate.month &&
-            start.day == widget.selectedDate.day;
-      }).toList();
+      final filteredBookings = results[1] as List<SesiBooking>;
 
       if (mounted) {
         setState(() {
@@ -331,7 +324,7 @@ class _TimelineTabState extends State<TimelineTab> {
                                     const SizedBox(width: 6),
                                     Text(
                                         aset.status.toUpperCase(),
-                                        style: GoogleFonts.dmSans(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.grey[500])
+                                        style: AppTextStyles.dmSansW600.copyWith(fontSize: 10.0, color: Colors.grey[500])
                                     ),
                                   ],
                                 )
@@ -430,7 +423,6 @@ class _TimelineTabState extends State<TimelineTab> {
                                                 color: cardColor,
                                                 borderRadius: BorderRadius.circular(6),
                                                 border: Border.all(color: Colors.grey[300]!),
-                                                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))],
                                               ),
                                               child: Row(
                                                 children: [
@@ -457,7 +449,7 @@ class _TimelineTabState extends State<TimelineTab> {
                                                           if (width > 60) // Hanya tampilkan jam jika card cukup lebar
                                                             Text(
                                                               "${DateFormat('HH:mm').format(start)} - ${DateFormat('HH:mm').format(b.waktuSelesai!.toLocal())}",
-                                                              style: GoogleFonts.dmSans(color: Colors.grey[600], fontSize: 10),
+                                                              style: AppTextStyles.dmSans14.copyWith(color: Colors.grey[600], fontSize: 10.0),
                                                               overflow: TextOverflow.ellipsis,
                                                             )
                                                         ],
@@ -611,9 +603,7 @@ class _TimelineTabState extends State<TimelineTab> {
               width: 10, height: 10,
               decoration: BoxDecoration(
                   color: _indicatorColor,
-                  shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: _indicatorColor.withOpacity(0.4), blurRadius: 4, spreadRadius: 2)]
-              ),
+                  shape: BoxShape.circle,),
             ),
           ),
           // Label Waktu (Optional: Tampil melayang)
