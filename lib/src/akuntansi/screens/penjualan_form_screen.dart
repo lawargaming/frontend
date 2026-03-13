@@ -46,19 +46,19 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
     super.initState();
 
     // [FIX] Logic Date Init
-    if (widget.penjualan != null && widget.penjualan!.tanggalPenjualan != null) {
-      _selectedDate = widget.penjualan!.tanggalPenjualan!;
-    } else {
-      _selectedDate = DateTime.now();
-    }
+    //if (widget.penjualan != null && widget.penjualan!.tanggalPenjualan != null) {
+    //  _selectedDate = widget.penjualan!.tanggalPenjualan!;
+    //} else {
+    //  _selectedDate = DateTime.now();
+    //}
 
     _tanggalController = TextEditingController(
         text: DateFormat('dd MMMM yyyy', 'id_ID').format(_selectedDate));
 
-    _nomorFakturController = TextEditingController(text: widget.penjualan?.nomorFaktur ?? '');
+    _nomorFakturController = TextEditingController(text: widget.penjualan?.noReferensi ?? '');
 
     if (widget.penjualan != null) {
-      _selectedStatus = widget.penjualan!.statusPembayaran;
+      _selectedStatus = widget.penjualan!.statusBayar;
       _selectedJenisPenjualan = widget.penjualan!.jenisPenjualan;
       _items = List<ItemPenjualan>.from(widget.penjualan!.itemPenjualan); // Salin list
     }
@@ -144,18 +144,13 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
 
       final newPenjualan = Penjualan(
         id: widget.penjualan?.id,
-        tanggalPenjualan: _selectedDate,
-        nomorFaktur: _nomorFakturController.text,
+        noReferensi: _nomorFakturController.text,
         jenisPenjualan: _selectedJenisPenjualan,
-
-        // [FIX] Backend butuh ID Pelanggan (ObjectId).
-        // Jika form input nama manual (string), kirim null.
-        // Backend harus diubah jika ingin terima nama string, atau frontend sediakan dropdown pelanggan.
         pelangganID: null,
-
-        statusPembayaran: _selectedStatus,
+        statusBayar: _selectedStatus,
+        statusPenjualan: 'DRAFT',
         itemPenjualan: _items,
-        totalBiaya: _totalBiaya,
+        totalDibayar: _selectedStatus == 'PAID' ? _totalBiaya : 0,
         sisaTagihan: sisaTagihan,
         tenantID: widget.tenantID,
       );
@@ -273,11 +268,7 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
                         jumlah: jumlah,
                         hargaJual: harga,
                         subTotal: subTotal,
-                        // Field baru wajib:
-                        hargaKotor: subTotal,
                         jumlahDiskon: 0,
-                        diskonID: null,
-                        sesiBookingID: null,
                       );
 
                       setState(() {
@@ -304,6 +295,7 @@ class _PenjualanFormScreenState extends State<PenjualanFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Text(widget.penjualan == null ? 'Tambah Penjualan' : 'Edit Penjualan'),
         actions: [

@@ -1,61 +1,32 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'sesi_booking.g.dart';
-
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-DateTime? _dateFromJson(dynamic json) {
-  if (json == null) return null;
-  // Pastikan convert ke Local Time saat diterima dari Backend
-  return DateTime.tryParse(json.toString())?.toLocal();
+DateTime? _dateFromJson(dynamic v) {
+  if (v == null) return null;
+  return DateTime.tryParse(v.toString())?.toLocal();
 }
 
-DateTime _dateFromJsonNonNull(dynamic json) {
-  if (json == null) return DateTime.now();
-  return DateTime.tryParse(json.toString())?.toLocal() ?? DateTime.now();
-}
+DateTime _dateFromJsonReq(dynamic v) =>
+    v != null ? DateTime.tryParse(v.toString())?.toLocal() ?? DateTime.now() : DateTime.now();
 
-@JsonSerializable()
 class SesiBooking {
-  @JsonKey(name: '_id')
   String? id;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? penggunaID;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
-  final String? dataPelanggan; // ID Pelanggan
-
-  @JsonKey(name: 'dataAset', fromJson: _fieldFromJsonNullable)
-  final String? asetID; // ID Aset
-
-  // [BARU & WAJIB] ID Tarif diperlukan Backend untuk kalkulasi biaya
-  @JsonKey(name: 'tarifID', fromJson: _fieldFromJsonNullable)
+  final String? dataPelanggan;
+  final String? asetID;
   final String? tarifID;
-
-  @JsonKey(name: 'dataPenjualan', fromJson: _fieldFromJsonNullable)
   final String? penjualanID;
-
-  @JsonKey(fromJson: _dateFromJsonNonNull)
   final DateTime waktuMulai;
-
-  @JsonKey(fromJson: _dateFromJson)
   final DateTime? waktuSelesai;
-
-  final int? durasiMenit; // Calculated by Backend
-  final double? totalBiaya; // Calculated by Backend
-
-  @JsonKey(defaultValue: 'Aktif')
+  final int? durasiMenit;
+  final double? totalBiaya;
   final String status;
 
   SesiBooking({
@@ -73,22 +44,37 @@ class SesiBooking {
     this.status = 'Aktif',
   });
 
-  factory SesiBooking.fromJson(Map<String, dynamic> json) => _$SesiBookingFromJson(json);
+  factory SesiBooking.fromJson(Map<String, dynamic> json) => SesiBooking(
+        id: json['_id'] as String?,
+        tenantID: _idFromJson(json['tenantID']),
+        penggunaID: _idFromJson(json['penggunaID']),
+        dataPelanggan: _idFromJson(json['dataPelanggan']),
+        asetID: _idFromJson(json['dataAset']),
+        tarifID: _idFromJson(json['tarifID']),
+        penjualanID: _idFromJson(json['dataPenjualan']),
+        waktuMulai: _dateFromJsonReq(json['waktuMulai']),
+        waktuSelesai: _dateFromJson(json['waktuSelesai']),
+        durasiMenit: json['durasiMenit'] as int?,
+        totalBiaya: (json['totalBiaya'] as num?)?.toDouble(),
+        status: json['status'] as String? ?? 'Aktif',
+      );
 
-  // [CUSTOM TO JSON] Penting untuk Timezone
   Map<String, dynamic> toJson() {
-    final data = _$SesiBookingToJson(this);
-
-    // Konversi ke UTC sebelum kirim ke Backend agar konsisten
-    data['waktuMulai'] = waktuMulai.toUtc().toIso8601String();
+    final data = <String, dynamic>{
+      'waktuMulai': waktuMulai.toUtc().toIso8601String(),
+      'status': status,
+    };
+    if (id != null) data['_id'] = id;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    if (penggunaID != null) data['penggunaID'] = penggunaID;
+    if (dataPelanggan != null) data['dataPelanggan'] = dataPelanggan;
+    if (asetID != null) data['dataAset'] = asetID;
+    if (tarifID != null) data['tarifID'] = tarifID;
+    if (penjualanID != null) data['dataPenjualan'] = penjualanID;
     if (waktuSelesai != null) {
       data['waktuSelesai'] = waktuSelesai!.toUtc().toIso8601String();
     }
-
-    // Jangan kirim field hasil kalkulasi, biarkan backend menghitung
-    data.remove('durasiMenit');
-    data.remove('totalBiaya');
-
+    // Do NOT send durasiMenit / totalBiaya — backend calculates them
     return data;
   }
 }

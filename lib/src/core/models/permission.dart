@@ -1,10 +1,6 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'permission.g.dart';
-
-@JsonSerializable()
 class Permission {
-  @JsonKey(name: '_id')
   final String id;
   final String nama;
   final String grup;
@@ -17,6 +13,17 @@ class Permission {
     this.deskripsi,
   });
 
-  factory Permission.fromJson(Map<String, dynamic> json) => _$PermissionFromJson(json);
-  Map<String, dynamic> toJson() => _$PermissionToJson(this);
+  factory Permission.fromJson(Map<String, dynamic> json) => Permission(
+        id: json['_id'] as String? ?? '',
+        nama: json['nama'] as String? ?? '',
+        grup: json['grup'] as String? ?? '',
+        deskripsi: json['deskripsi'] as String?,
+      );
+
+  Map<String, dynamic> toJson() => {
+        '_id': id,
+        'nama': nama,
+        'grup': grup,
+        if (deskripsi != null) 'deskripsi': deskripsi,
+      };
 }

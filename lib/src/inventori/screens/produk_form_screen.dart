@@ -17,6 +17,7 @@ import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
 import 'package:produk_coba_coba/src/inventori/models/resep_item.dart';
 import 'package:produk_coba_coba/services/inventory_service.dart';
+import '../../shared/widgets/app_overlay_dialog.dart';
 
 class ProdukFormScreen extends StatefulWidget {
   final Produk? produk;
@@ -187,12 +188,10 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
       print('❌ ERROR FATAL SAAT UPLOAD: $e');
       setState(() => _isUploadingImage = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("Gagal upload: $e"),
-              backgroundColor: Colors.red,
-              duration: const Duration(seconds: 5),
-            )
+        AppOverlayDialog.showError(
+          context,
+          title: 'Gagal Upload Gambar',
+          message: e.toString().replaceAll('Exception: ', ''),
         );
       }
     }
@@ -308,6 +307,7 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
     if (_isLoadingDependencies) return const Scaffold(body: Center(child: CircularProgressIndicator()));
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(widget.produk == null ? 'Tambah Produk' : 'Edit Produk', style: AppTextStyles.w600_13.copyWith(color: Colors.black87)),
@@ -437,7 +437,7 @@ class _ProdukFormScreenState extends State<ProdukFormScreen> {
                   _buildSectionTitle("Resep / Komposisi"),
                   TextButton.icon(
                     onPressed: () => _bahanBakuList.isEmpty
-                        ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Belum ada bahan baku.")))
+                        ? AppOverlayDialog.showWarning(context, title: 'Tidak Ada Bahan Baku', message: 'Tambahkan bahan baku terlebih dahulu sebelum membuat resep.')
                         : _showResepDialog(),
                     icon: const Icon(Icons.add_circle_outline, size: 18),
                     label: const Text("Tambah Bahan"),

@@ -77,6 +77,7 @@ class _BahanBakuFormScreenState extends State<BahanBakuFormScreen> {
     final isEdit = widget.bahanBaku != null;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(

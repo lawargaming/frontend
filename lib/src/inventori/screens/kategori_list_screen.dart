@@ -73,7 +73,11 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
       setState(() => _isLoading = false);
       if (kDebugMode) print('[Debug] KategoriList Error: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal memuat: $e')));
+        AppOverlayDialog.showError(
+          context,
+          title: 'Gagal Memuat Kategori',
+          message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+        );
       }
     }
   }
@@ -102,8 +106,10 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
       } catch (e) {
         if (kDebugMode) print('[Debug] Error Create: $e');
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red)
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Buat Kategori',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
           );
         }
       }
@@ -133,7 +139,11 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
       } catch (e) {
         if (kDebugMode) print('[Debug] Error Update: $e');
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal update: $e')));
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Update Kategori',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+          );
         }
       }
     }
@@ -159,7 +169,13 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Kategori dihapus')));
       } catch (e) {
         if (kDebugMode) print('[Debug] Error Delete: $e');
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
+        if (mounted) {
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Hapus Kategori',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+          );
+        }
       }
     } else if (kategori.id == null) {
       if (kDebugMode) print('[Error] ID Kategori null, tidak bisa hapus.');
@@ -233,6 +249,7 @@ class _KategoriListScreenState extends State<KategoriListScreen> {
     const bgColor = Color(0xFFF8F9FA); // Abu sangat muda
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: bgColor,
       appBar: AppBar(
         title: Text('Kategori Produk', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)),

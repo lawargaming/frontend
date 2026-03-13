@@ -41,6 +41,8 @@ dependencies:
   share_plus: ^10.0.0 # Untuk membagikan file CSV ke WA/Email/File Manager
   path_provider: ^2.1.2 # Untuk simpan file sementara
   flutter_staggered_animations: ^1.1.1
+  flutter_typeahead: ^5.2.0
+  flutter_keyboard_visibility: ^6.0.0
 
 dev_dependencies:
   flutter_test:

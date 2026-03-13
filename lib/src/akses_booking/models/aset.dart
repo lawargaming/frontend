@@ -1,30 +1,17 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'aset.g.dart';
-
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) return jsonValue['_id'] as String?;
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable()
 class Aset {
-  @JsonKey(name: '_id')
   String? id;
-
   final String namaAset;
-
-  // Helper ini penting karena tipeAsetID bisa berupa String ID atau Object TipeAset (tergantung populate)
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tipeAsetID;
-
-  // Enum: "tersedia", "digunakan", "perbaikan"
-  @JsonKey(defaultValue: 'tersedia')
   final String status;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
 
   Aset({
@@ -35,6 +22,22 @@ class Aset {
     this.tenantID,
   });
 
-  factory Aset.fromJson(Map<String, dynamic> json) => _$AsetFromJson(json);
-  Map<String, dynamic> toJson() => _$AsetToJson(this);
+  factory Aset.fromJson(Map<String, dynamic> json) => Aset(
+        id: json['_id'] as String?,
+        namaAset: json['namaAset'] as String? ?? '',
+        tipeAsetID: _idFromJson(json['tipeAsetID']),
+        status: json['status'] as String? ?? 'tersedia',
+        tenantID: _idFromJson(json['tenantID']),
+      );
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'namaAset': namaAset,
+      'status': status,
+    };
+    if (id != null) data['_id'] = id;
+    if (tipeAsetID != null) data['tipeAsetID'] = tipeAsetID;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }

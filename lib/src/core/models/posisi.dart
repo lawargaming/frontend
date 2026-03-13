@@ -1,18 +1,11 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'posisi.g.dart';
-
-@JsonSerializable()
 class Posisi {
-  @JsonKey(name: '_id')
   final String? id;
-
   final String namaPosisi;
   final String deskripsi;
   final String tenantID;
-
-  @JsonKey(defaultValue: 'Aktif')
-  final String status; // "Aktif" atau "Non-Aktif"
+  final String status;
 
   Posisi({
     this.id,
@@ -22,10 +15,16 @@ class Posisi {
     this.status = 'Aktif',
   });
 
-  factory Posisi.fromJson(Map<String, dynamic> json) => _$PosisiFromJson(json);
+  factory Posisi.fromJson(Map<String, dynamic> json) => Posisi(
+        id: json['_id'] as String?,
+        namaPosisi: json['namaPosisi'] as String? ?? '',
+        deskripsi: json['deskripsi'] as String? ?? '',
+        tenantID: json['tenantID'] as String? ?? '',
+        status: json['status'] as String? ?? 'Aktif',
+      );
 
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = {
+    final data = <String, dynamic>{
       'namaPosisi': namaPosisi,
       'deskripsi': deskripsi,
       'tenantID': tenantID,

@@ -17,18 +17,9 @@ class AccountingService extends BaseApiService {
   // --- HELPER: PARSING ERROR DARI BACKEND ---
   String _parseError(Object e, String defaultMessage) {
     if (e is DioException) {
-      if (e.response?.data != null) {
-        final data = e.response?.data;
-        if (data is Map<String, dynamic> && data.containsKey('message')) {
-          return data['message'];
-        }
-        if (data is String) {
-          return data.length > 100 ? "$defaultMessage (Server Error)" : data;
-        }
-      }
-      if (e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.receiveTimeout) {
-        return "Koneksi Timeout. Periksa internet atau server.";
+      // Prioritaskan pesan yang sudah dibersihkan oleh BaseApiService (berisi array validation)
+      if (e.message != null && e.message!.trim().isNotEmpty) {
+        return e.message!;
       }
       return "$defaultMessage. (${e.response?.statusCode ?? '-'})";
     }
@@ -155,6 +146,19 @@ class AccountingService extends BaseApiService {
     } catch (e) {
       Log.e('AccountingService', 'deletePenjualan Error', error: e);
       throw ServerException(_parseError(e, 'Gagal menghapus Penjualan'));
+    }
+  }
+
+  /// Void penjualan — set statusPenjualan & statusBayar to VOID
+  Future<Penjualan> voidPenjualan(String id) async {
+    try {
+      final response = await dio.put('$_pathPenjualan/$id', data: {
+        'statusPenjualan': 'VOID',
+      });
+      return Penjualan.fromJson(unwrapData(response.data));
+    } catch (e) {
+      Log.e('AccountingService', 'voidPenjualan Error', error: e);
+      throw ServerException(_parseError(e, 'Gagal void Penjualan'));
     }
   }
 

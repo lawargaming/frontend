@@ -158,7 +158,7 @@ class _CreateBookingDialogState extends State<CreateBookingDialog> {
       final penjualan = await _accountingService.getPenjualanById(penjualanID);
       if (mounted) {
         setState(() {
-          _paymentStatus = penjualan.statusPembayaran;
+          _paymentStatus = penjualan.statusBayar;
           _calculateBill();
           _isLoadingInit = false;
         });

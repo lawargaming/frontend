@@ -1,28 +1,17 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'kategori.g.dart';
-
-// --- HELPER UNTUK PARSING ID/OBJECT ---
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable()
 class Kategori {
-  @JsonKey(name: '_id')
   String? id;
-
   final String namaKategori;
   final String kodeKategori;
   final String? keterangan;
-
-  // Backend mengirim tenantID sebagai ObjectId (bisa populated/tidak)
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
 
   Kategori({
@@ -33,6 +22,22 @@ class Kategori {
     this.tenantID,
   });
 
-  factory Kategori.fromJson(Map<String, dynamic> json) => _$KategoriFromJson(json);
-  Map<String, dynamic> toJson() => _$KategoriToJson(this);
+  factory Kategori.fromJson(Map<String, dynamic> json) => Kategori(
+        id: json['_id'] as String?,
+        namaKategori: json['namaKategori'] as String? ?? '',
+        kodeKategori: json['kodeKategori'] as String? ?? '',
+        keterangan: json['keterangan'] as String?,
+        tenantID: _idFromJson(json['tenantID']),
+      );
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'namaKategori': namaKategori,
+      'kodeKategori': kodeKategori,
+    };
+    if (id != null) data['_id'] = id;
+    if (keterangan != null) data['keterangan'] = keterangan;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }

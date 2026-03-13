@@ -66,7 +66,11 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal memuat: $e')));
+        AppOverlayDialog.showError(
+          context,
+          title: 'Gagal Memuat Bahan Baku',
+          message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+        );
       }
     }
   }
@@ -93,8 +97,10 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red)
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Tambah Bahan Baku',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
           );
         }
       }
@@ -198,7 +204,13 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
         _loadBahanBaku();
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Data dihapus')));
       } catch (e) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal hapus: $e')));
+        if (mounted) {
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Hapus Bahan Baku',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+          );
+        }
       }
     }
   }
@@ -208,6 +220,7 @@ class _BahanBakuListScreenState extends State<BahanBakuListScreen> {
     const bgColor = Color(0xFFF8F9FA);
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: bgColor,
       appBar: AppBar(
         title: Text('Bahan Baku', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)),

@@ -27,8 +27,8 @@ class _AkunKasFormScreenState extends State<AkunKasFormScreen> {
   late TextEditingController _nomorAkunController;
   late TextEditingController _keteranganController;
 
-  // --- PERBAIKAN: Sesuaikan dengan diagram ---
-  String _selectedTipeAkun = 'kas fisik'; // Default
+  // --- PERBAIKAN: Sesuaikan dengan validasi backend ---
+  String _selectedTipeAkun = 'Kas Fisik'; // Default
   // --- AKHIR PERBAIKAN ---
   String _selectedStatus = 'aktif'; // Default
 
@@ -82,6 +82,7 @@ class _AkunKasFormScreenState extends State<AkunKasFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Text(widget.kas == null ? 'Tambah Akun Kas' : 'Edit Akun Kas'),
       ),
@@ -126,7 +127,7 @@ class _AkunKasFormScreenState extends State<AkunKasFormScreen> {
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                       prefixIcon: const Icon(Icons.credit_card),
                     ),
-                    items: ['kas fisik', 'Rekening Bank'] // Sesuai diagram
+                    items: ['Kas Fisik', 'Rekening Bank'] // Sesuai backend validator
                         .map((tipe) => DropdownMenuItem(
                       value: tipe,
                       child: Text(tipe),

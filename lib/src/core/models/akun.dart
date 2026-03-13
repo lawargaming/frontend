@@ -1,50 +1,29 @@
-import 'dart:convert';
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'akun.g.dart';
-
-// Helper: Handle response ObjectId yang bisa berupa String atau Map
-String? _extractId(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) return jsonValue['_id'] as String?;
+String? _extractId(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable()
+DateTime? _dateFromJson(dynamic v) {
+  if (v == null) return null;
+  return DateTime.tryParse(v.toString());
+}
+
 class Akun {
-  @JsonKey(name: '_id')
   final String id;
-
-  @JsonKey(defaultValue: 'Tanpa Nama')
   String username;
-
-  @JsonKey(defaultValue: 'Tanpa Email')
   final String email;
-
-  @JsonKey(defaultValue: 'client')
-  String role; // "client" atau "admin"
-
-  @JsonKey(fromJson: _extractId)
-  String? roleID; // ID Role untuk Owner Toko
-
-  @JsonKey(defaultValue: 1, name: 'maxPrimaryDevice')
+  String role;
+  String? roleID;
   int maxPrimaryDevices;
-
-  @JsonKey(defaultValue: 1, name: 'maxDevice')
   int maxDevices;
-
-  @JsonKey(name: 'device', defaultValue: [])
   List<DeviceItem> devices;
-
-  @JsonKey(defaultValue: [])
   List<DeviceHistoryItem> deviceHistory;
-
-  @JsonKey(fromJson: _extractId)
   String? tenantID;
-
-  @JsonKey(includeFromJson: false, includeToJson: false)
-  List<String> permissions; // Client-side populated permissions (Names, not IDs)
+  List<String> permissions; // client-side computed
 
   Akun({
     required this.id,
@@ -62,19 +41,56 @@ class Akun {
         deviceHistory = deviceHistory ?? [],
         permissions = permissions ?? [];
 
-  factory Akun.fromJson(Map<String, dynamic> json) => _$AkunFromJson(json);
-  Map<String, dynamic> toJson() => _$AkunToJson(this);
+  factory Akun.fromJson(Map<String, dynamic> json) {
+    final rawDevices = json['device'];
+    List<DeviceItem> devs = [];
+    if (rawDevices is List) {
+      devs = rawDevices.map((e) => DeviceItem.fromJson(e as Map<String, dynamic>)).toList();
+    }
+
+    final rawHistory = json['deviceHistory'];
+    List<DeviceHistoryItem> history = [];
+    if (rawHistory is List) {
+      history = rawHistory
+          .map((e) => DeviceHistoryItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+
+    return Akun(
+      id: json['_id'] as String? ?? '',
+      username: json['username'] as String? ?? 'Tanpa Nama',
+      email: json['email'] as String? ?? 'Tanpa Email',
+      role: json['role'] as String? ?? 'client',
+      roleID: _extractId(json['roleID']),
+      maxPrimaryDevices: json['maxPrimaryDevice'] as int? ?? 1,
+      maxDevices: json['maxDevice'] as int? ?? 1,
+      devices: devs,
+      deviceHistory: history,
+      tenantID: _extractId(json['tenantID']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      '_id': id,
+      'username': username,
+      'email': email,
+      'role': role,
+      'maxPrimaryDevice': maxPrimaryDevices,
+      'maxDevice': maxDevices,
+      'device': devices.map((e) => e.toJson()).toList(),
+      'deviceHistory': deviceHistory.map((e) => e.toJson()).toList(),
+    };
+    if (roleID != null) data['roleID'] = roleID;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }
 
-@JsonSerializable()
 class DeviceItem {
-  @JsonKey(name: 'deviceID')
   final String deviceId;
-  final String type; // "primary" or "secondary"
-
-  @JsonKey(defaultValue: 0)
+  final String type;
   final int tokenVersion;
-
   final DateTime? lastUsed;
 
   DeviceItem({
@@ -84,13 +100,22 @@ class DeviceItem {
     this.lastUsed,
   });
 
-  factory DeviceItem.fromJson(Map<String, dynamic> json) => _$DeviceItemFromJson(json);
-  Map<String, dynamic> toJson() => _$DeviceItemToJson(this);
+  factory DeviceItem.fromJson(Map<String, dynamic> json) => DeviceItem(
+        deviceId: json['deviceID'] as String? ?? '',
+        type: json['type'] as String? ?? 'secondary',
+        tokenVersion: json['tokenVersion'] as int? ?? 0,
+        lastUsed: _dateFromJson(json['lastUsed']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'deviceID': deviceId,
+        'type': type,
+        'tokenVersion': tokenVersion,
+        if (lastUsed != null) 'lastUsed': lastUsed!.toIso8601String(),
+      };
 }
 
-@JsonSerializable()
 class DeviceHistoryItem {
-  @JsonKey(name: 'deviceID')
   final String deviceId;
   final String type;
   final String action;
@@ -103,6 +128,17 @@ class DeviceHistoryItem {
     this.timestamp,
   });
 
-  factory DeviceHistoryItem.fromJson(Map<String, dynamic> json) => _$DeviceHistoryItemFromJson(json);
-  Map<String, dynamic> toJson() => _$DeviceHistoryItemToJson(this);
+  factory DeviceHistoryItem.fromJson(Map<String, dynamic> json) => DeviceHistoryItem(
+        deviceId: json['deviceID'] as String? ?? '',
+        type: json['type'] as String? ?? '',
+        action: json['action'] as String? ?? '',
+        timestamp: _dateFromJson(json['timestamp']),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'deviceID': deviceId,
+        'type': type,
+        'action': action,
+        if (timestamp != null) 'timestamp': timestamp!.toIso8601String(),
+      };
 }

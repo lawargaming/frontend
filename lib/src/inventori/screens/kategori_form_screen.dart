@@ -66,6 +66,7 @@ class _KategoriFormScreenState extends State<KategoriFormScreen> {
     final isEdit = widget.kategori != null;
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(

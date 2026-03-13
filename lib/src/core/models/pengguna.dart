@@ -1,93 +1,52 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'pengguna.g.dart';
-
-// --- HELPER FUNCTIONS ---
-
-// Mengambil ID baik dari String maupun Object
-String? _extractId(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
+String? _extractId(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-// Mengambil Nama Role jika dipopulate, fallback ke default
-String _extractRoleName(dynamic jsonValue) {
-  if (jsonValue is Map<String, dynamic> && jsonValue.containsKey('namaRole')) {
-    return jsonValue['namaRole'] as String;
+String _extractRoleName(dynamic v) {
+  if (v is Map<String, dynamic> && v.containsKey('namaRole')) {
+    return v['namaRole'] as String;
   }
-  return 'Staff'; // Default jika roleID hanya berupa string ID
+  return 'Staff';
 }
 
-// Mengambil Nama Posisi jika dipopulate
-String _extractPosisiName(dynamic jsonValue) {
-  if (jsonValue is Map<String, dynamic> && jsonValue.containsKey('namaPosisi')) {
-    return jsonValue['namaPosisi'] as String;
+String _extractPosisiName(dynamic v) {
+  if (v is Map<String, dynamic> && v.containsKey('namaPosisi')) {
+    return v['namaPosisi'] as String;
   }
   return '-';
 }
 
-// Mengambil Permissions dari Role yang dipopulate
-List<String> _extractPermissionsFromRole(dynamic jsonValue) {
-  if (jsonValue is Map<String, dynamic> && jsonValue['permissions'] is List) {
-    return (jsonValue['permissions'] as List).map((e) {
+List<String> _extractPermissionsFromRole(dynamic v) {
+  if (v is Map<String, dynamic> && v['permissions'] is List) {
+    return (v['permissions'] as List).map((e) {
       if (e is String) return e;
-      if (e is Map) return e['_id'] as String; // Handle jika permission juga dipopulate
+      if (e is Map) return e['_id'] as String? ?? '';
       return '';
     }).where((e) => e.isNotEmpty).toList();
   }
   return [];
 }
 
-@JsonSerializable()
 class Pengguna {
-  @JsonKey(name: '_id')
   final String? id;
-
-  @JsonKey(defaultValue: 'Tanpa Nama')
   final String nama;
-
   final String? nomorHp;
-
-  // PIN tidak selalu dikembalikan oleh backend demi keamanan, jadi nullable
   final String? pin;
-
-  // --- RELASI (ID & COMPUTED NAME) ---
-
-  @JsonKey(name: 'roleID', fromJson: _extractId)
   final String? roleID;
-
-  @JsonKey(name: 'roleID', fromJson: _extractRoleName, includeToJson: false)
-  final String roleName; // Helper untuk UI: "Owner", "Kasir"
-
-  @JsonKey(name: 'posisiID', fromJson: _extractId)
+  final String roleName;
   final String? posisiID;
-
-  @JsonKey(name: 'posisiID', fromJson: _extractPosisiName, includeToJson: false)
-  final String posisiName; // Helper untuk UI: "Senior Staff"
-
-  @JsonKey(name: 'tenantID', fromJson: _extractId)
+  final String posisiName;
   final String? tenantID;
-
-  // --- STATUS & METADATA ---
-
-  @JsonKey(defaultValue: 'aktif')
-  final String status; // "aktif" atau "non-aktif"
-
+  final String status;
   final String? fotoKaryawan;
-
-  @JsonKey(defaultValue: 0)
   final int tokenVersion;
-
-  // List permission yang didapat dari Role (Flattened)
-  @JsonKey(name: 'roleID', fromJson: _extractPermissionsFromRole, includeToJson: false)
-  final List<String> permissions; // Original IDs from backend
-
-  @JsonKey(includeFromJson: false, includeToJson: false)
-  List<String> grantedPermissions; // Client-side mapped Names
+  final List<String> permissions;
+  List<String> grantedPermissions;
 
   Pengguna({
     this.id,
@@ -106,21 +65,34 @@ class Pengguna {
     List<String>? grantedPermissions,
   }) : grantedPermissions = grantedPermissions ?? [];
 
-  // Constructor khusus untuk membuat object kosong/baru di UI
-  factory Pengguna.empty() {
-    return Pengguna(nama: '', status: 'aktif');
+  factory Pengguna.empty() => Pengguna(nama: '', status: 'aktif');
+
+  factory Pengguna.fromJson(Map<String, dynamic> json) {
+    final rawRole = json['roleID'];
+
+    return Pengguna(
+      id: json['_id'] as String?,
+      nama: json['nama'] as String? ?? 'Tanpa Nama',
+      nomorHp: json['nomorHp'] as String?,
+      pin: json['pin'] as String?,
+      roleID: _extractId(rawRole),
+      roleName: _extractRoleName(rawRole),
+      posisiID: _extractId(json['posisiID']),
+      posisiName: _extractPosisiName(json['posisiID']),
+      tenantID: _extractId(json['tenantID']),
+      status: json['status'] as String? ?? 'aktif',
+      fotoKaryawan: json['fotoKaryawan'] as String?,
+      tokenVersion: json['tokenVersion'] as int? ?? 0,
+      permissions: _extractPermissionsFromRole(rawRole),
+    );
   }
 
-  factory Pengguna.fromJson(Map<String, dynamic> json) => _$PenggunaFromJson(json);
-
   Map<String, dynamic> toJson() {
-    final Map<String, dynamic> data = {
+    final data = <String, dynamic>{
       'nama': nama,
       'status': status,
       'tokenVersion': tokenVersion,
     };
-
-    // Hanya kirim field jika tidak null (Clean Payload)
     if (id != null) data['_id'] = id;
     if (nomorHp != null) data['nomorHp'] = nomorHp;
     if (pin != null) data['pin'] = pin;
@@ -128,7 +100,6 @@ class Pengguna {
     if (posisiID != null) data['posisiID'] = posisiID;
     if (tenantID != null) data['tenantID'] = tenantID;
     if (fotoKaryawan != null) data['fotoKaryawan'] = fotoKaryawan;
-
     return data;
   }
 }

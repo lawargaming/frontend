@@ -32,7 +32,10 @@ import 'package:produk_coba_coba/src/keuangan/screens/keuangan_dashboard_screen.
 import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.dart'; // KeuanganDashboardArguments
 import 'package:produk_coba_coba/src/inventori/screens/inventory_hub_screen.dart';
 import 'package:produk_coba_coba/src/invoice/screens/invoice_screen.dart';
+import 'package:produk_coba_coba/src/invoice/screens/invoice_dashboard_screen.dart';
+import 'package:produk_coba_coba/src/invoice/screens/riwayat_pembayaran_screen.dart';
 import 'package:produk_coba_coba/src/pajak/screens/pajak_screen.dart';
+
 final GlobalKey<ScaffoldMessengerState> rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -203,18 +206,24 @@ class MyApp extends StatelessWidget {
 
         // Handle User Dashboard
         if (settings.name == '/user_dashboard' && args is UserDashboardArguments) {
-          return MaterialPageRoute(builder: (context) => UserDashboardScreen(args: args));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => UserDashboardScreen(args: args),
+          );
         }
 
         // B. [FIX] Handle Pengeluaran Screen
         if (settings.name == '/pengeluaran') {
           // Cek apakah argumen sesuai tipe UserDashboardArguments
           if (args is UserDashboardArguments) {
-            return MaterialPageRoute(builder: (context) => ExpenseManagementScreen(
-              tenant: args.tenant,
-              pengguna: args.pengguna,
-              profile: args.profile,
-            ));
+            return MaterialPageRoute(
+              settings: settings,
+              builder: (context) => ExpenseManagementScreen(
+                tenant: args.tenant,
+                pengguna: args.pengguna,
+                profile: args.profile,
+              ),
+            );
           }
           // [OPTIONAL] Tambahkan fallback jika argumen null/salah agar tidak crash total
           print("Error: Argumen untuk /pengeluaran bukan UserDashboardArguments. Tipe: ${args.runtimeType}");
@@ -223,47 +232,85 @@ class MyApp extends StatelessWidget {
 
         // C. Handle Pajak Screen
         if (settings.name == '/pajak' && args is PajakScreenArguments) {
-          return MaterialPageRoute(builder: (context) => PajakScreen(args: args));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => PajakScreen(args: args),
+          );
         }
 
         // [TAMBAHAN BARU] Handle Booking Dashboard agar Sidebar berfungsi
         if (settings.name == '/booking_list' && args is BookingDashboardArguments) {
-          return MaterialPageRoute(builder: (context) => BookingDashboardScreen(args: args));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => BookingDashboardScreen(args: args),
+          );
         }
 
         // [POS & INVENTORY] Handle POS dan Inventory Hub menggunakan argumen lengkap
         if (settings.name == '/pos' && args is UserDashboardArguments) {
-          return MaterialPageRoute(builder: (context) => PosScreen(
-            profile: args.profile,
-            tenant: args.tenant,
-            pengguna: args.pengguna,
-          ));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => PosScreen(
+              profile: args.profile,
+              tenant: args.tenant,
+              pengguna: args.pengguna,
+            ),
+          );
         }
         
         if (settings.name == '/inventory_hub' && args is UserDashboardArguments) {
-          return MaterialPageRoute(builder: (context) => InventoryHubScreen(
-            profile: args.profile,
-            tenant: args.tenant,
-            pengguna: args.pengguna,
-          ));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => InventoryHubScreen(
+              profile: args.profile,
+              tenant: args.tenant,
+              pengguna: args.pengguna,
+            ),
+          );
         }
 
         // [KEUANGAN DASHBOARD] Handle Keuangan Dashboard
         if (settings.name == '/keuangan_dashboard' && args is KeuanganDashboardArguments) {
-          return MaterialPageRoute(builder: (context) => KeuanganDashboardScreen(args: args));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => KeuanganDashboardScreen(args: args),
+          );
         }
 
-        // [INVOICE] Handle Invoice Screen
+        // [INVOICE DASHBOARD]
         if (settings.name == '/invoice' && args is InvoiceArguments) {
-          return MaterialPageRoute(builder: (context) => InvoiceScreen(args: args));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => InvoiceDashboardScreen(args: args),
+          );
+        }
+
+        // [INVOICE CREATE FORM]
+        if (settings.name == '/invoice_create' && args is InvoiceArguments) {
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => InvoiceScreen(args: args),
+          );
+        }
+
+        // [RIWAYAT PEMBAYARAN]
+        if (settings.name == '/riwayat_pembayaran' && args is InvoiceArguments) {
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => RiwayatPembayaranScreen(args: args),
+          );
         }
 
         if (settings.name == '/create_tenant' && args is CreateTenantArguments) {
-          return MaterialPageRoute(builder: (context) => CreateTenantScreen(args: args));
+          return MaterialPageRoute(
+            settings: settings,
+            builder: (context) => CreateTenantScreen(args: args),
+          );
         }
 
         if (settings.name == '/create_owner' && args is CreateOwnerArguments) {
           return PageRouteBuilder(
+            settings: settings,
             pageBuilder: (_, __, ___) => CreateOwnerScreen(args: args, isNewTenantSetup: true),
             transitionsBuilder: (_, animation, __, child) => FadeTransition(opacity: animation, child: child),
           );

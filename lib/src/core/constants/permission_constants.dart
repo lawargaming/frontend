@@ -4,54 +4,60 @@ import 'package:produk_coba_coba/services/base_api_service.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════════
-/// PERMISSION CONSTANTS — Satu Sumber Kebenaran (Single Source of Truth)
+/// PERMISSION CONSTANTS — Single Source of Truth
 ///
-/// Nama-nama ini HARUS SAMA PERSIS dengan String 'nama' di collection
+/// Nama-nama ini HARUS SAMA PERSIS dengan field 'nama' di collection
 /// Permission backend (seeds/permissionSeed.js).
 ///
-/// Controller backend mengecek permission pakai string ini:
-///   await this._checkPermission(req.pengguna.permissions, "kelola-aset")
+/// Ketika kamu menambah permission baru di backend seed, tambahkan juga
+/// konstanta baru di sini agar bisa digunakan di PermissionGuard / can().
 /// ═══════════════════════════════════════════════════════════════════════════
 class PermissionConstants {
-  PermissionConstants._(); // Prevent instantiation
+  PermissionConstants._();
 
-  // ── Manajemen Staff & SDM ──────────────────────────────────────────────
+  // ── Manajemen Staff ────────────────────────────────────────────────────────
+  /// Dapat menambah, edit, hapus karyawan
   static const String kelolaStaff = 'kelola-staff';
-  static const String kelolaAbsensi = 'kelola-absensi';
-  static const String kelolaIzinCuti = 'kelola-izin-cuti';
-  static const String kelolaKontrakKompensasi = 'kelola-kontrak-kompensasi';
 
-  // ── Manajemen Produk & Inventori ───────────────────────────────────────
-  static const String kelolaProduk = 'kelola-produk';
-  static const String kelolaKategori = 'kelola-kategori';
-  static const String kelolaBahan = 'kelola-bahan';
-  static const String kelolaJurnalStok = 'kelola-jurnal-stok';
-  static const String kelolaJurnalTransfer = 'kelola-jurnal-transfer';
-  static const String kelolaPembelianStok = 'kelola-pembelian-stok';
-
-  // ── Transaksi & Penjualan ──────────────────────────────────────────────
-  static const String aksesPos = 'akses-pos';
-  static const String kelolaPenjualan = 'kelola-penjualan';
-  static const String kelolaPembayaran = 'kelola-pembayaran';
-  static const String kelolaDiskon = 'kelola-diskon';
-
-  // ── Keuangan & Akuntansi ───────────────────────────────────────────────
-  static const String kelolaAkunKas = 'kelola-akun-kas';
-  static const String kelolaBebanOperasional = 'kelola-beban-operasional';
-  static const String kelolaKategoriBeban = 'kelola-kategori-beban';
-  static const String laporanPenjualan = 'laporan-penjualan';
-
-  // ── Booking & Aset ─────────────────────────────────────────────────────
-  static const String kelolaAset = 'kelola-aset';
-  static const String kelolaBooking = 'kelola-booking';
-
-  // ── Pelanggan & Membership ─────────────────────────────────────────────
+  // ── Manajemen Pelanggan ────────────────────────────────────────────────────
+  /// Dapat menambah, edit, hapus pelanggan
   static const String kelolaPelanggan = 'kelola-pelanggan';
-  static const String kelolaMembership = 'kelola-membership';
-  static const String kelolaPaketMembership = 'kelola-paket-membership';
 
-  // ── Pengaturan Toko ────────────────────────────────────────────────────
+  // ── Manajemen Produk ───────────────────────────────────────────────────────
+  /// Dapat mengatur menu dan harga
+  static const String kelolaProduk = 'kelola-produk';
+  /// Dapat mengatur kategori menu
+  static const String kelolaKategori = 'kelola-kategori';
+  /// Dapat mengatur stok bahan baku
+  static const String kelolaBahan = 'kelola-bahan';
+
+  // ── Pengaturan Toko ────────────────────────────────────────────────────────
+  /// Dapat mengubah profil toko
   static const String kelolaTenant = 'kelola-tenant';
+  /// Dapat menambah, edit, hapus akun kas (kas/bank)
+  static const String kelolaAkunKas = 'kelola-akunkas';
+  /// Dapat menambah, edit, hapus metode pembayaran
+  static const String kelolaMetodePembayaran = 'kelola-metode-pembayaran';
+  /// Dapat mencatat penerimaan pembayaran invoice
+  static const String kelolaPembayaran = 'kelola-pembayaran';
+
+  // ── Transaksi & Penjualan ─────────────────────────────────────────────────
+  /// Dapat melakukan transaksi kasir POS
+  static const String aksesPos = 'akses-pos';
+  /// Dapat melihat dan mengelola data penjualan / invoice
+  static const String kelolaPenjualan = 'kelola-penjualan';
+
+  // ── Akuntansi & Keuangan ──────────────────────────────────────────────────
+  /// Dapat melihat omzet dan laporan penjualan
+  static const String laporanPenjualan = 'laporan-penjualan';
+  /// Dapat mengelola beban operasional
+  static const String kelolaBebanOperasional = 'kelola-beban-operasional';
+
+  // ── Booking & Aset ────────────────────────────────────────────────────────
+  /// Dapat mengelola sesi booking
+  static const String kelolaBooking = 'kelola-booking';
+  /// Dapat mengelola aset
+  static const String kelolaAset = 'kelola-aset';
 }
 
 /// ═══════════════════════════════════════════════════════════════════════════
@@ -78,7 +84,6 @@ class PermissionService extends BaseApiService {
 
       await _saveMapToStorage(permissionMap);
       Log.s('PermissionService', '✅ Permission map saved. Count: ${permissionMap.length}');
-
     } catch (e) {
       Log.e('PermissionService', 'Gagal fetch permission map', error: e);
       // Jangan throw — aplikasi tetap jalan, mungkin pakai cache lama
@@ -93,9 +98,7 @@ class PermissionService extends BaseApiService {
   Future<Map<String, String>> getSavedMap() async {
     final prefs = await SharedPreferences.getInstance();
     final String? jsonString = prefs.getString(_storageKey);
-
     if (jsonString == null) return {};
-
     try {
       final Map<String, dynamic> decoded = jsonDecode(jsonString);
       return decoded.map((key, value) => MapEntry(key, value.toString()));

@@ -108,7 +108,7 @@ class _ExpenseManagementScreenState extends State<ExpenseManagementScreen> {
     return LayoutBuilder(builder: (context, constraints) {
       final isDesktop = constraints.maxWidth >= _C.desktopBP;
       final isTablet = constraints.maxWidth >= _C.tabletBP && !isDesktop;
-      if (kDebugMode) print('[$_tag] Build: w=${constraints.maxWidth.toInt()}, desktop=$isDesktop, tablet=$isTablet');
+
 
       final sidebar = MasterSidebar(
         tenant: widget.tenant,
@@ -125,6 +125,7 @@ class _ExpenseManagementScreenState extends State<ExpenseManagementScreen> {
       // ── DESKTOP ──
       if (isDesktop) {
         return Scaffold(
+          resizeToAvoidBottomInset: false,
           key: _scaffoldKey,
           backgroundColor: _C.bg,
           body: Row(
@@ -187,7 +188,7 @@ class _DesktopHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final dateStr = DateFormat('EEEE, d MMMM yyyy', 'id_ID').format(now);
-    if (kDebugMode) print('[PengeluaranScreen] Header built: $dateStr');
+
 
     return Container(
       height: 70,
@@ -234,7 +235,7 @@ class _BodyContent extends StatelessWidget {
     return LayoutBuilder(builder: (context, constraints) {
       final isMobile = constraints.maxWidth < _C.tabletBP;
       final pad = isMobile ? 16.0 : 28.0;
-      if (kDebugMode) print('[PengeluaranScreen] Body: w=${constraints.maxWidth.toInt()}, mobile=$isMobile');
+
 
       return SingleChildScrollView(
         controller: scrollController,
@@ -264,7 +265,7 @@ class _BodyContent extends StatelessWidget {
   }
 
   Widget _buildTitleRow(bool isMobile) {
-    if (kDebugMode) print('[PengeluaranScreen] Rendering: Title row, mobile=$isMobile');
+
     if (isMobile) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -295,7 +296,7 @@ class _BodyContent extends StatelessWidget {
   }
 
   Widget _buildSummaryCards(bool isMobile) {
-    if (kDebugMode) print('[PengeluaranScreen] Rendering: 4 summary cards');
+
     final cards = [
       const _SummaryCardData("Pengeluaran\nBulan Ini", "Rp.0,00", "22.41%", "dari bulan lalu", true),
       const _SummaryCardData("Menunggu\nPembayaran", "Rp. 0,00", "22.41%", "dari dari bulan lalu", true),
@@ -328,7 +329,7 @@ class _BodyContent extends StatelessWidget {
   }
 
   Widget _buildChartSection(bool isMobile) {
-    if (kDebugMode) print('[PengeluaranScreen] Rendering: Chart + Distribusi section');
+
     if (isMobile) {
       return Column(children: [
         const _TrendChartCard(),
@@ -442,7 +443,7 @@ class _TrendChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode) print('[PengeluaranScreen] Rendering: Tren Pengeluaran chart');
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -602,7 +603,7 @@ class _DistribusiBiayaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode) print('[PengeluaranScreen] Rendering: Distribusi Biaya panel');
+
     final items = [
       _DistItem("Stok Bahan", 0.58, "Rp. 85.000.000,00", const Color(0xFF4A90D9)),
       _DistItem("Gaji & Upah", 0.24, "Rp. 35.000.000,00", const Color(0xFF2E5A88)),
@@ -695,7 +696,7 @@ class _JurnalTransaksiSectionState extends State<_JurnalTransaksiSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode) print('[PengeluaranScreen] Rendering: Jurnal Transaksi, filter=$_activeFilter');
+
 
     return LayoutBuilder(builder: (context, constraints) {
       final isMobile = constraints.maxWidth < _C.tabletBP;
@@ -791,7 +792,7 @@ class _JurnalTransaksiSectionState extends State<_JurnalTransaksiSection> {
   // ── DESKTOP TABLE ──
   Widget _buildDesktopTable() {
     final rows = _dummyData();
-    if (kDebugMode) print('[PengeluaranScreen] Table: ${rows.length} rows');
+
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,

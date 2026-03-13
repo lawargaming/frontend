@@ -1,13 +1,8 @@
+// Manual fromJson/toJson - no .g.dart needed
 import 'dart:math';
-import 'package:json_annotation/json_annotation.dart';
 
-part 'akun_kas.g.dart'; // Tambahkan ini
-
-@JsonSerializable() // Tambahkan ini
 class AkunKas {
-  @JsonKey(name: '_id') // Tambahkan ini
   String? id;
-
   final String akunKasID;
   String namaAkun;
   double saldo;
@@ -26,17 +21,45 @@ class AkunKas {
     required this.status,
     this.nomorAkun,
     this.keterangan,
-    this.tenantID, // Tambahkan di konstruktor
-
+    this.tenantID,
   });
 
-  // --- UBAH INI ---
-  factory AkunKas.fromJson(Map<String, dynamic> json) => _$AkunKasFromJson(json);
-  Map<String, dynamic> toJson() => _$AkunKasToJson(this);
-// --- AKHIR PERUBAHAN ---
+  factory AkunKas.fromJson(Map<String, dynamic> json) {
+    double parseSaldo(dynamic v) {
+      if (v == null) return 0;
+      if (v is num) return v.toDouble();
+      return double.tryParse(v.toString()) ?? 0;
+    }
+
+    return AkunKas(
+      id: json['_id'] as String?,
+      akunKasID: json['akunKasID'] as String? ?? '',
+      namaAkun: json['namaAkun'] as String? ?? '',
+      saldo: parseSaldo(json['saldo']),
+      tipeAkun: json['tipeAkun'] as String? ?? '',
+      status: json['status'] as String? ?? 'aktif',
+      nomorAkun: json['nomorAkun'] as String?,
+      keterangan: json['keterangan'] as String?,
+      tenantID: json['tenantID'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'akunKasID': akunKasID,
+      'namaAkun': namaAkun,
+      'saldo': saldo,
+      'tipeAkun': tipeAkun,
+      'status': status,
+    };
+    if (id != null) data['_id'] = id;
+    if (nomorAkun != null) data['nomorAkun'] = nomorAkun;
+    if (keterangan != null) data['keterangan'] = keterangan;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }
 
-// Fungsi helper (tetap sama)
 String generateAkunKasID() {
   final random = Random();
   final number = random.nextInt(999).toString().padLeft(3, '0');

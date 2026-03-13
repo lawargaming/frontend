@@ -317,6 +317,7 @@ class _CreateOwnerScreenState extends State<CreateOwnerScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Text(widget.isNewTenantSetup ? "Setup Owner" : "Tambah Staff"),
         elevation: 0,

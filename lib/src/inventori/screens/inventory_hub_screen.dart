@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
@@ -10,7 +9,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:produk_coba_coba/services/inventory_service.dart';
 import 'package:produk_coba_coba/services/auth_service.dart';
 import 'package:produk_coba_coba/src/inventori/models/produk.dart';
-import 'package:produk_coba_coba/src/inventori/models/kategori.dart';
+
 import 'package:produk_coba_coba/src/inventori/models/bahan_baku.dart';
 import 'package:produk_coba_coba/src/core/models/akun.dart';
 import 'package:produk_coba_coba/src/core/models/tenant.dart';
@@ -173,21 +172,25 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
         // ─── DESKTOP ─── 
         if (isLargeScreen) {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: bgColor,
             body: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOutCubic,
-                  width: _isSidebarOpen ? 270 : 0,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      minWidth: 270,
-                      maxWidth: 270,
-                      alignment: Alignment.topLeft,
-                      child: sidebar,
+                // [PERF] RepaintBoundary: sidebar statis, tidak repaint saat content scroll
+                RepaintBoundary(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOutCubic,
+                    width: _isSidebarOpen ? 270 : 0,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        minWidth: 270,
+                        maxWidth: 270,
+                        alignment: Alignment.topLeft,
+                        child: sidebar,
+                      ),
                     ),
                   ),
                 ),
@@ -217,7 +220,7 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
                             const SizedBox(width: 16),
                             Text(
                               'Pusat Inventaris',
-                              style: GoogleFonts.poppins(fontWeight: FontWeight.w600, fontSize: 16, color: primaryDark),
+                              style: AppTextStyles.w600_16.copyWith(color: primaryDark),
                             ),
                             const Spacer(),
                             Text(
@@ -248,7 +251,7 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
           key: _scaffoldKey,
           backgroundColor: bgColor,
           appBar: AppBar(
-            title: Text('Pusat Inventaris', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: primaryDark)),
+            title: Text('Pusat Inventaris', style: AppTextStyles.w600_16.copyWith(color: primaryDark)),
             backgroundColor: Colors.white,
             elevation: 0,
             iconTheme: const IconThemeData(color: primaryDark),
@@ -442,14 +445,13 @@ class _InventoryHubScreenState extends State<InventoryHubScreen> {
               // Label dengan batasan baris
               Text(
                   label,
-                  maxLines: 3, // Izinkan hingga 3 baris untuk pesan panjang
+                  maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.poppins(
-                      fontSize: 11,
+                  style: AppTextStyles.poppinsGrey11.copyWith(
                       height: 1.2,
                       color: isAlert ? Colors.red[400] : Colors.grey[500],
-                      fontWeight: isAlert ? FontWeight.w600 : FontWeight.normal
-                  )
+                      fontWeight: isAlert ? FontWeight.w600 : FontWeight.normal,
+                  ),
               ),
             ],
           )

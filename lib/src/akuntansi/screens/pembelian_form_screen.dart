@@ -287,6 +287,7 @@ class _PembelianFormScreenState extends State<PembelianFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: Text(widget.pembelian == null ? 'Tambah Pembelian' : 'Edit Pembelian'),
         actions: [

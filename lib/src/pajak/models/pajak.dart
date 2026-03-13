@@ -7,7 +7,7 @@ class Pajak {
   final String namaPajak;
   final double tarifPajak;
   final String? akunPajakID;
-  final String tipePajak;        // "Per Produk" | "Per Transaksi"
+  final bool tipePajak;           // true = Per Produk, false = Per Transaksi
   final int modelPerhitungan;    // 1=Inclusive, 2=Exclusive, 3=Compound
   final bool statusPajak;
   final int prioritas;           // 1 atau 2
@@ -20,7 +20,7 @@ class Pajak {
     required this.namaPajak,
     required this.tarifPajak,
     this.akunPajakID,
-    this.tipePajak = 'Per Produk',
+    this.tipePajak = true,
     required this.modelPerhitungan,
     this.statusPajak = true,
     required this.prioritas,
@@ -38,6 +38,7 @@ class Pajak {
     }
   }
 
+  String get tipePajakLabel => tipePajak ? 'Per Produk' : 'Per Transaksi';
   String get statusLabel => statusPajak ? 'Aktif' : 'Non-Aktif';
   String get tarifLabel => '${tarifPajak.toStringAsFixed(tarifPajak.truncateToDouble() == tarifPajak ? 0 : 1)}%';
 
@@ -49,7 +50,7 @@ class Pajak {
       namaPajak: json['namaPajak'] as String? ?? '',
       tarifPajak: (json['tarifPajak'] as num?)?.toDouble() ?? 0,
       akunPajakID: _extractId(json['akunPajakID']),
-      tipePajak: json['tipePajak'] as String? ?? 'Per Produk',
+      tipePajak: json['tipePajak'] as bool? ?? true,
       modelPerhitungan: json['modelPerhitungan'] as int? ?? 2,
       statusPajak: json['statusPajak'] as bool? ?? true,
       prioritas: json['prioritas'] as int? ?? 1,
@@ -79,7 +80,7 @@ class Pajak {
     String? namaPajak,
     double? tarifPajak,
     String? akunPajakID,
-    String? tipePajak,
+    bool? tipePajak,
     int? modelPerhitungan,
     bool? statusPajak,
     int? prioritas,

@@ -127,9 +127,9 @@ class _PenjualanListScreenState extends State<PenjualanListScreen> {
               return Card(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: ListTile(
-                  title: Text(jual.nomorFaktur, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(jual.noReferensi ?? '-', style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text(
-                      'ID Pelanggan: ${jual.pelangganID ?? "Umum"}\nTotal: Rp ${jual.totalBiaya.toStringAsFixed(0)}'
+                      'Pelanggan: ${jual.namaPelanggan}\nTotal: Rp ${jual.totalTagihan.toStringAsFixed(0)}'
                   ),
                   isThreeLine: true,
                   trailing: Row(

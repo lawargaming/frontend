@@ -1,6 +1,6 @@
 // [HARAP TIMPA SELURUH FILE pin_lock_screen.dart ANDA DENGAN INI]
 
-import 'package:flutter/foundation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // <-- IMPOR BARU UNTUK HAPTIC FEEDBACK
 import 'package:produk_coba_coba/src/core/models/pengguna.dart';
@@ -12,7 +12,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart'; // <-- PERBAIKAN 1: Tambahkan impor
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:produk_coba_coba/src/core/providers/auth_provider.dart';
-import 'package:produk_coba_coba/src/core/utils/user_extensions.dart';
+
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
 
 
@@ -162,6 +162,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(_args.tenant.namaToko, style: AppTextStyles.w600_13.copyWith(color: Colors.black87)),
@@ -309,7 +310,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
   // [REVISI] Widget Pin Pad yang Responsif & Aman dari Error Overflow
   Widget _buildPinPad() {
     final theme = Theme.of(context);
-    final size = MediaQuery.of(context).size;
+    final size = MediaQuery.sizeOf(context);
 
     // Logika Lebar:
     // Di HP: Lebar penuh (size.width)
@@ -344,7 +345,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
                     24,
                     16,
                     24,
-                    MediaQuery.of(context).padding.bottom + 24 // Tambahan padding bawah
+                    MediaQuery.paddingOf(context).bottom + 24 // Tambahan padding bawah
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

@@ -189,6 +189,7 @@ class _CreateTenantScreenState extends State<CreateTenantScreen> {
     ];
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),

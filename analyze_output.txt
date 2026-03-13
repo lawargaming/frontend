@@ -1,0 +1,317 @@
+Analyzing produk_coba_coba...                                   
+
+   info - The imported package 'flutter_localizations' isn't a dependency of the importing package - lib\main.dart:7:8 - depend_on_referenced_packages
+   info - 'background' is deprecated and shouldn't be used. Use surface instead. This feature was deprecated after v3.18.0-0.1.pre - lib\main.dart:61:5 - deprecated_member_use
+   info - 'onBackground' is deprecated and shouldn't be used. Use onSurface instead. This feature was deprecated after v3.18.0-0.1.pre - lib\main.dart:65:5 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\main.dart:88:31 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\main.dart:137:35 - deprecated_member_use
+   info - Don't invoke 'print' in production code - lib\main.dart:228:11 - avoid_print
+   info - Unnecessary use of multiple underscores - lib\main.dart:305:30 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\main.dart:305:34 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\main.dart:306:48 - unnecessary_underscores
+warning - The operand can't be 'null', so the condition is always 'false' - lib\services\accounting_service.dart:55:23 - unnecessary_null_comparison
+warning - Dead code - lib\services\accounting_service.dart:55:32 - dead_code
+warning - The value of the local variable 'deviceID' isn't used - lib\services\base_api_service.dart:197:13 - unused_local_variable
+warning - The declaration '_performRefreshToken' isn't referenced - lib\services\base_api_service.dart:244:16 - unused_element
+   info - Don't invoke 'print' in production code - lib\services\booking_service.dart:52:7 - avoid_print
+warning - The declaration '_fieldFromJsonNullable' isn't referenced - lib\src\akses_booking\models\tipe_aset.dart:5:9 - unused_element
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\models\tipe_aset.dart:47:11 - avoid_print
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\akses_booking\screens\booking_dashboard_screen.dart:3:8 - unused_import
+   info - The private field _isReloading could be 'final' - lib\src\akses_booking\screens\booking_dashboard_screen.dart:80:8 - prefer_final_fields
+   info - Don't use 'BuildContext's across async gaps - lib\src\akses_booking\screens\booking_dashboard_screen.dart:171:9 - use_build_context_synchronously
+warning - Dead code - lib\src\akses_booking\screens\booking_dashboard_screen.dart:174:43 - dead_code
+warning - The left operand can't be null, so the right operand is never executed - lib\src\akses_booking\screens\booking_dashboard_screen.dart:174:46 - dead_null_aware_expression
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\akses_booking\screens\booking_dashboard_screen.dart:202:57 - use_build_context_synchronously
+warning - Dead code - lib\src\akses_booking\screens\booking_dashboard_screen.dart:297:57 - dead_code
+warning - The left operand can't be null, so the right operand is never executed - lib\src\akses_booking\screens\booking_dashboard_screen.dart:297:60 - dead_null_aware_expression
+warning - The left operand can't be null, so the right operand is never executed - lib\src\akses_booking\screens\booking_dashboard_screen.dart:302:60 - dead_null_aware_expression
+warning - The left operand can't be null, so the right operand is never executed - lib\src\akses_booking\screens\booking_dashboard_screen.dart:306:68 - dead_null_aware_expression
+warning - The left operand can't be null, so the right operand is never executed - lib\src\akses_booking\screens\booking_dashboard_screen.dart:307:69 - dead_null_aware_expression
+warning - The left operand can't be null, so the right operand is never executed - lib\src\akses_booking\screens\booking_dashboard_screen.dart:308:72 - dead_null_aware_expression
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\screens\booking_dashboard_screen.dart:543:53 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\screens\booking_dashboard_screen.dart:606:41 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:3:8 - unused_import
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:133:27 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:141:27 - deprecated_member_use
+warning - The '!' will have no effect because the receiver can't be null - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:158:58 - unnecessary_non_null_assertion
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:187:51 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:188:44 - curly_braces_in_flow_control_structures
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:246:41 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\aset_list_tab.dart:247:36 - unnecessary_underscores
+warning - The value of the field '_allBookings' isn't used - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:45:21 - unused_field
+warning - The value of the field '_accentColor' isn't used - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:58:15 - unused_field
+warning - Unnecessary type check; the result is always 'true' - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:119:40 - unnecessary_type_check
+warning - The declaration '_printDailyReport' isn't referenced - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:222:16 - unused_element
+   info - 'Table.fromTextArray' is deprecated and shouldn't be used. Use TableHelper.fromTextArray() instead - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:240:13 - deprecated_member_use
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:348:31 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:349:26 - unnecessary_underscores
+   info - Unnecessary braces in a string interpolation - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:405:105 - unnecessary_brace_in_string_interps
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:432:29 - unnecessary_underscores
+   info - Unnecessary braces in a string interpolation - lib\src\akses_booking\screens\tabs\riwayat_sesi_tab.dart:444:103 - unnecessary_brace_in_string_interps
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:128:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:130:11 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:184:36 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:184:57 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:219:49 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:297:39 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:343:43 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:345:43 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:414:41 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:416:68 - curly_braces_in_flow_control_structures
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:739:41 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\tarif_list_tab.dart:740:36 - unnecessary_underscores
+warning - The value of the field '_accountingService' isn't used - lib\src\akses_booking\screens\tabs\timeline_tab.dart:38:27 - unused_field
+   info - Angle brackets will be interpreted as HTML - lib\src\akses_booking\screens\tabs\timeline_tab.dart:161:58 - unintended_html_in_doc_comment
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\timeline_tab.dart:195:22 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\screens\tabs\timeline_tab.dart:196:27 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\screens\tabs\timeline_tab.dart:299:57 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\screens\tabs\timeline_tab.dart:371:96 - deprecated_member_use
+   info - Unnecessary use of 'toList' in a spread - lib\src\akses_booking\screens\tabs\timeline_tab.dart:467:42 - unnecessary_to_list_in_spreads
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\timeline_tab.dart:512:40 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\timeline_tab.dart:529:34 - unnecessary_underscores
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:31:5 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:40:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:48:9 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:51:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:62:5 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:132:25 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:147:27 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:150:27 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:157:25 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:206:17 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:209:17 - avoid_print
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:236:41 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\screens\tabs\tipe_aset_list_tab.dart:237:36 - unnecessary_underscores
+   info - The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\src\akses_booking\widgets\create_booking_dialog.dart:2:8 - unnecessary_import
+warning - The value of the field '_formKey' isn't used - lib\src\akses_booking\widgets\create_booking_dialog.dart:52:9 - unused_field
+warning - The receiver can't be null, so the null-aware operator '?.' is unnecessary - lib\src\akses_booking\widgets\create_booking_dialog.dart:196:60 - invalid_null_aware_operator
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\widgets\create_booking_dialog.dart:401:56 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akses_booking\widgets\create_booking_dialog.dart:480:23 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\akses_booking\widgets\create_booking_dialog.dart:517:45 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\akses_booking\widgets\create_booking_dialog.dart:518:52 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\akses_booking\widgets\create_booking_dialog.dart:521:56 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akses_booking\widgets\create_booking_dialog.dart:724:55 - deprecated_member_use
+   info - Unnecessary use of multiple underscores - lib\src\akses_booking\widgets\create_booking_dialog.dart:848:37 - unnecessary_underscores
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akses_booking\widgets\create_booking_dialog.dart:921:13 - deprecated_member_use
+warning - The value of the field '_formKey' isn't used - lib\src\akses_booking\widgets\tarif_form_dialog.dart:31:9 - unused_field
+warning - The value of the field '_accentColor' isn't used - lib\src\akses_booking\widgets\tarif_form_dialog.dart:49:15 - unused_field
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\widgets\tarif_form_dialog.dart:79:22 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\akses_booking\widgets\tarif_form_dialog.dart:79:50 - curly_braces_in_flow_control_structures
+   info - Don't use 'BuildContext's across async gaps - lib\src\akses_booking\widgets\tarif_form_dialog.dart:111:28 - use_build_context_synchronously
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akses_booking\widgets\tarif_form_dialog.dart:196:29 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\akun_kas_form_screen.dart:123:21 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\akun_kas_form_screen.dart:141:21 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\pembelian_form_screen.dart:206:25 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\pembelian_form_screen.dart:351:21 - deprecated_member_use
+   info - Unnecessary use of 'toList' in a spread - lib\src\akuntansi\screens\pembelian_form_screen.dart:364:26 - unnecessary_to_list_in_spreads
+warning - The value of the field '_accountingService' isn't used - lib\src\akuntansi\screens\penjualan_form_screen.dart:28:27 - unused_field
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\penjualan_form_screen.dart:203:25 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\penjualan_form_screen.dart:347:27 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\akuntansi\screens\penjualan_form_screen.dart:368:21 - deprecated_member_use
+   info - The private field _cart could be 'final' - lib\src\akuntansi\screens\pos_screen.dart:61:18 - prefer_final_fields
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:347:44 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:348:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:553:66 - deprecated_member_use
+   info - 'background' is deprecated and shouldn't be used. Use surface instead. This feature was deprecated after v3.18.0-0.1.pre - lib\src\akuntansi\screens\pos_screen.dart:1269:38 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1318:58 - deprecated_member_use
+   info - Unnecessary use of 'toList' in a spread - lib\src\akuntansi\screens\pos_screen.dart:1401:22 - unnecessary_to_list_in_spreads
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1470:77 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1477:50 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1504:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1643:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1644:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1648:49 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1649:38 - deprecated_member_use
+warning - The declaration '_buildBookingItemTile' isn't referenced - lib\src\akuntansi\screens\pos_screen.dart:1913:10 - unused_element
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\screens\pos_screen.dart:1936:59 - deprecated_member_use
+   info - Unnecessary use of multiple underscores - lib\src\akuntansi\screens\pos_screen.dart:1989:30 - unnecessary_underscores
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\akuntansi\screens\pos_screen.dart:2034:28 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\src\akuntansi\screens\pos_screen.dart:2069:22 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\src\akuntansi\screens\pos_screen.dart:2073:27 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\src\akuntansi\screens\pos_screen.dart:2075:32 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps - lib\src\akuntansi\screens\pos_screen.dart:2076:26 - use_build_context_synchronously
+warning - A value for optional parameter 'key' isn't ever given - lib\src\akuntansi\screens\pos_screen.dart:2086:29 - unused_element_parameter
+warning - The value of the field 'success' isn't used - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:23:22 - unused_field
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:228:32 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:350:49 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:362:46 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:397:52 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:452:65 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:502:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:503:54 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:591:54 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\akuntansi\widgets\pelanggan_picker_dialog.dart:622:43 - deprecated_member_use
+   info - Don't invoke 'print' in production code - lib\src\core\screens\admin_dashboard_screen.dart:62:7 - avoid_print
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_owner_screen.dart:402:41 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_owner_screen.dart:465:42 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_owner_screen.dart:467:61 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_owner_screen.dart:472:56 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_owner_screen.dart:598:37 - deprecated_member_use
+warning - The value of the field '_authService' isn't used - lib\src\core\screens\create_tenant_screen.dart:36:21 - unused_field
+   info - Don't use 'BuildContext's across async gaps - lib\src\core\screens\create_tenant_screen.dart:132:28 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_tenant_screen.dart:251:48 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\create_tenant_screen.dart:271:48 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\core\screens\login_screen.dart:7:8 - unused_import
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\login_screen.dart:255:114 - deprecated_member_use
+warning - Unused import: 'package:flutter/foundation.dart' - lib\src\core\screens\pengguna_list_screen.dart:2:8 - unused_import
+warning - Unused import: 'package:flutter/foundation.dart' - lib\src\core\screens\pin_lock_screen.dart:3:8 - unused_import
+warning - Unused import: 'package:produk_coba_coba/src/core/utils/user_extensions.dart' - lib\src\core\screens\pin_lock_screen.dart:15:8 - unused_import
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\pin_lock_screen.dart:194:66 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\pin_lock_screen.dart:250:61 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\src\core\screens\pin_lock_screen.dart:422:41 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\core\screens\pin_lock_screen.dart:423:47 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\core\screens\pin_lock_screen.dart:424:47 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\core\screens\pin_lock_screen.dart:425:30 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\pin_lock_screen.dart:474:48 - deprecated_member_use
+warning - Unused import: 'package:intl/date_symbol_data_local.dart' - lib\src\core\screens\user_dashboard_screen.dart:5:8 - unused_import
+warning - The value of the field 'poppinsBold24' isn't used - lib\src\core\screens\user_dashboard_screen.dart:25:16 - unused_field
+warning - The value of the field 'poppinsBold28' isn't used - lib\src\core\screens\user_dashboard_screen.dart:26:16 - unused_field
+warning - The value of the field 'poppinsW600_14' isn't used - lib\src\core\screens\user_dashboard_screen.dart:29:16 - unused_field
+warning - The value of the field 'poppinsW600_12' isn't used - lib\src\core\screens\user_dashboard_screen.dart:34:16 - unused_field
+warning - The value of the field 'poppinsBold10White' isn't used - lib\src\core\screens\user_dashboard_screen.dart:35:16 - unused_field
+warning - The value of the field 'poppinsBold9Amber' isn't used - lib\src\core\screens\user_dashboard_screen.dart:36:16 - unused_field
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:636:51 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:705:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:720:74 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:787:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:902:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:909:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\core\screens\user_dashboard_screen.dart:971:42 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\core\utils\global_navigator.dart:2:8 - unused_import
+warning - The receiver can't be null, so the null-aware operator '?.' is unnecessary - lib\src\core\utils\user_extensions.dart:9:27 - invalid_null_aware_operator
+warning - Dead code - lib\src\core\utils\user_extensions.dart:28:21 - dead_code
+warning - The left operand can't be null, so the right operand is never executed - lib\src\core\utils\user_extensions.dart:28:24 - dead_null_aware_expression
+warning - The value of the local variable 'authState' isn't used - lib\src\core\widgets\permission_guard.dart:24:11 - unused_local_variable
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\bahan_baku_form_screen.dart:104:41 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\inventori\screens\bahan_baku_form_screen.dart:147:23 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\bahan_baku_form_screen.dart:189:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\bahan_baku_list_screen.dart:300:41 - deprecated_member_use
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\src\inventori\screens\inventory_hub_screen.dart:3:8 - unnecessary_import
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\inventori\screens\inventory_hub_screen.dart:4:8 - unused_import
+warning - Unused import: 'package:produk_coba_coba/src/inventori/models/kategori.dart' - lib\src\inventori\screens\inventory_hub_screen.dart:13:8 - unused_import
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\inventory_hub_screen.dart:62:5 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\inventory_hub_screen.dart:88:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\inventory_hub_screen.dart:99:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\inventory_hub_screen.dart:105:9 - avoid_print
+   info - Statements in an if should be enclosed in a block - lib\src\inventori\screens\inventory_hub_screen.dart:280:26 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\inventori\screens\inventory_hub_screen.dart:281:30 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:409:44 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:422:56 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:486:48 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:486:73 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:487:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:492:65 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\inventory_hub_screen.dart:502:64 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\kategori_form_screen.dart:93:42 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\kategori_form_screen.dart:147:48 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\kategori_list_screen.dart:327:42 - deprecated_member_use
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/services.dart' - lib\src\inventori\screens\produk_form_screen.dart:3:8 - unnecessary_import
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:102:5 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:106:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:110:5 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:118:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:127:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:133:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:141:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:146:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:153:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:157:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:158:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:159:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:165:11 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:187:7 - avoid_print
+   info - Don't invoke 'print' in production code - lib\src\inventori\screens\produk_form_screen.dart:199:5 - avoid_print
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\inventori\screens\produk_form_screen.dart:243:19 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\inventori\screens\produk_form_screen.dart:385:17 - deprecated_member_use
+   info - Unnecessary use of multiple underscores - lib\src\inventori\screens\produk_form_screen.dart:460:41 - unnecessary_underscores
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\inventori\screens\produk_form_screen.dart:492:46 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_dashboard_screen.dart:245:33 - deprecated_member_use
+   info - 'MaterialStateProperty' is deprecated and shouldn't be used. Use WidgetStateProperty instead. Moved to the Widgets layer to make code available outside of Material. This feature was deprecated after v3.19.0-0.3.pre - lib\src\invoice\screens\invoice_dashboard_screen.dart:256:28 - deprecated_member_use
+   info - Unnecessary use of multiple underscores - lib\src\invoice\screens\invoice_dashboard_screen.dart:343:29 - unnecessary_underscores
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_dashboard_screen.dart:353:37 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\invoice\screens\invoice_detail_screen.dart:4:8 - unused_import
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\invoice\screens\invoice_detail_screen.dart:927:41 - use_build_context_synchronously
+   info - The import of 'package:flutter/foundation.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart' - lib\src\invoice\screens\invoice_screen.dart:3:8 - unnecessary_import
+warning - Unused import: 'package:produk_coba_coba/services/auth_service.dart' - lib\src\invoice\screens\invoice_screen.dart:16:8 - unused_import
+warning - Unused import: 'package:produk_coba_coba/services/pelanggan_service.dart' - lib\src\invoice\screens\invoice_screen.dart:22:8 - unused_import
+warning - The value of the field 'sidebarWidth' isn't used - lib\src\invoice\screens\invoice_screen.dart:53:23 - unused_field
+warning - The value of the field 'animDuration' isn't used - lib\src\invoice\screens\invoice_screen.dart:54:25 - unused_field
+warning - The value of the field 'animCurve' isn't used - lib\src\invoice\screens\invoice_screen.dart:55:22 - unused_field
+warning - A value for optional parameter 'qty' isn't ever given - lib\src\invoice\screens\invoice_screen.dart:76:42 - unused_element_parameter
+   info - The private field _cachedTaxes could be 'final' - lib\src\invoice\screens\invoice_screen.dart:130:24 - prefer_final_fields
+warning - The declaration '_totalPajak' isn't referenced - lib\src\invoice\screens\invoice_screen.dart:210:14 - unused_element
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_screen.dart:591:42 - deprecated_member_use
+warning - The declaration '_kategoriChip' isn't referenced - lib\src\invoice\screens\invoice_screen.dart:609:10 - unused_element
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_screen.dart:619:42 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_screen.dart:662:64 - deprecated_member_use
+warning - Dead code - lib\src\invoice\screens\invoice_screen.dart:663:63 - dead_code
+warning - The left operand can't be null, so the right operand is never executed - lib\src\invoice\screens\invoice_screen.dart:663:66 - dead_null_aware_expression
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_screen.dart:682:59 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_screen.dart:751:79 - deprecated_member_use
+   info - Unnecessary use of multiple underscores - lib\src\invoice\screens\invoice_screen.dart:797:43 - unnecessary_underscores
+   info - Unnecessary use of multiple underscores - lib\src\invoice\screens\invoice_screen.dart:815:41 - unnecessary_underscores
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\invoice\screens\invoice_screen.dart:860:46 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:3:8 - unused_import
+warning - Unused import: 'package:produk_coba_coba/src/core/models/akun.dart' - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:10:8 - unused_import
+warning - Unused import: 'package:produk_coba_coba/src/core/models/tenant.dart' - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:11:8 - unused_import
+warning - Unused import: 'package:produk_coba_coba/src/core/models/pengguna.dart' - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:12:8 - unused_import
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:402:68 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:434:68 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:614:52 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\screens\keuangan_dashboard_screen.dart:615:50 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:2:8 - unused_import
+   info - Don't use 'BuildContext's across async gaps - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:127:9 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:223:74 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:243:78 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:265:71 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:265:174 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:317:41 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:319:48 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:324:46 - use_build_context_synchronously
+   info - Statements in an if should be enclosed in a block - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:385:37 - curly_braces_in_flow_control_structures
+   info - Statements in an if should be enclosed in a block - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:386:45 - curly_braces_in_flow_control_structures
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:594:39 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:603:41 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\akun_kas_bank_widget.dart:630:41 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\keuangan\widgets\mutasi_arus_kas_widget.dart:2:8 - unused_import
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\mutasi_arus_kas_widget.dart:307:56 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\mutasi_arus_kas_widget.dart:307:101 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:2:8 - unused_import
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:62:55 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:100:55 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:249:30 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:261:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:262:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\keuangan\widgets\ringkasan_laba_rugi_widget.dart:274:78 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\pajak\screens\pajak_screen.dart:7:8 - unused_import
+warning - The value of the field 'inactiveRed' isn't used - lib\src\pajak\screens\pajak_screen.dart:54:22 - unused_field
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:418:39 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:419:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:435:62 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:502:74 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:504:74 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:647:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:648:37 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\pajak_screen.dart:721:46 - deprecated_member_use
+warning - Unused import: 'package:google_fonts/google_fonts.dart' - lib\src\pajak\screens\tambah_pajak_widget.dart:6:8 - unused_import
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\pajak\screens\tambah_pajak_widget.dart:204:25 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pajak\screens\tambah_pajak_widget.dart:252:92 - deprecated_member_use
+   info - 'activeColor' is deprecated and shouldn't be used. Use activeThumbColor instead. This feature was deprecated after v3.31.0-2.0.pre - lib\src\pajak\screens\tambah_pajak_widget.dart:270:31 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\pajak\screens\tambah_pajak_widget.dart:351:11 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\src\pajak\screens\tambah_pajak_widget.dart:373:11 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:460:39 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:524:30 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:572:26 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:573:26 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:589:55 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:667:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:771:29 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:877:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:904:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:918:35 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:966:63 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:977:61 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:1003:53 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\src\pengeluaran\screens\pengeluaran_screen.dart:1029:29 - deprecated_member_use
+
+313 issues found. (ran in 6.2s)

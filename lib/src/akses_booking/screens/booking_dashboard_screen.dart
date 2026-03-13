@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'; // Untuk HapticFeedback
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -316,6 +316,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
         // SCAFFOLD RENDER
         if (isLargeScreen) {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: DashboardConfig.bgScaffold,
             body: Row(
@@ -353,6 +354,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
           );
         } else {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: DashboardConfig.bgScaffold,
             appBar: AppBar(
@@ -482,7 +484,7 @@ class _BookingDashboardScreenState extends State<BookingDashboardScreen> with Si
                   Flexible(
                     child: Text(
                       DateFormat('d MMM yyyy', 'id_ID').format(_selectedDate),
-                      style: GoogleFonts.dmSans(color: DashboardConfig.primaryBlack, fontWeight: FontWeight.bold, fontSize: 14),
+                      style: AppTextStyles.dmSans14w500.copyWith(fontWeight: FontWeight.bold, color: DashboardConfig.primaryBlack),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),

@@ -4,7 +4,7 @@
 import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 
@@ -113,8 +113,10 @@ class _PajakScreenState extends State<PajakScreen> {
         }
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red),
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Hapus Pajak',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
           );
         }
       }
@@ -130,8 +132,10 @@ class _PajakScreenState extends State<PajakScreen> {
       _fetchPajak();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal toggle status: $e'), backgroundColor: Colors.red),
+        AppOverlayDialog.showError(
+          context,
+          title: 'Gagal Toggle Status',
+          message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
         );
       }
     }
@@ -189,6 +193,7 @@ class _PajakScreenState extends State<PajakScreen> {
 
         if (isLargeScreen) {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: _Colors.bg,
             body: Row(
@@ -302,10 +307,6 @@ class _PajakScreenState extends State<PajakScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Pengaturan Pajak & Biaya Layanan',
-                  style: AppTextStyles.dmSans22Bold.copyWith(fontSize: isLargeScreen ? 22 : 18),
-                ),
                 if (isLargeScreen)
                   ElevatedButton.icon(
                     onPressed: () => _openForm(),
@@ -504,9 +505,13 @@ class _PajakScreenState extends State<PajakScreen> {
                     children: [
                       _buildMobileAttributeCard(Icons.percent_rounded, 'Tarif', pajak.tarifLabel),
                       Container(width: 1, height: 32, color: Colors.grey.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 16)),
-                      _buildMobileAttributeCard(Icons.layers_rounded, 'Tipe', modelLabel),
+                      _buildMobileAttributeCard(
+                        pajak.tipePajak ? Icons.inventory_2_rounded : Icons.receipt_rounded,
+                        'Tipe',
+                        pajak.tipePajakLabel,
+                      ),
                       Container(width: 1, height: 32, color: Colors.grey.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 16)),
-                      _buildMobileAttributeCard(Icons.sort_rounded, 'Urutan', '${pajak.prioritas}'),
+                      _buildMobileAttributeCard(Icons.layers_rounded, 'Model', modelLabel),
                     ],
                   ),
                 ),
@@ -621,12 +626,33 @@ class _PajakScreenState extends State<PajakScreen> {
             ),
           ),
 
-          // Tipe (Model Perhitungan)
+          // Tipe (Pajak + Model)
           Expanded(
             flex: 3,
-            child: Text(
-              modelLabel,
-              style: AppTextStyles.dmSans13.copyWith(color: Colors.grey[700]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: pajak.tipePajak ? const Color(0xFFE3F2FD) : const Color(0xFFFFF3E0),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    pajak.tipePajakLabel,
+                    style: AppTextStyles.dmSansW600.copyWith(
+                      fontSize: 11.0,
+                      color: pajak.tipePajak ? const Color(0xFF1565C0) : const Color(0xFFE65100),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  modelLabel,
+                  style: AppTextStyles.dmSans13.copyWith(color: Colors.grey[600]),
+                ),
+              ],
             ),
           ),
 

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
-import 'package:intl/date_symbol_data_local.dart';
+
 
 // --- IMPORTS ---
 import 'package:produk_coba_coba/src/core/models/akun.dart';
@@ -23,7 +23,7 @@ import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.da
 class _S {
   // Poppins variants
   static final poppinsBold24 = GoogleFonts.poppins(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.black87, letterSpacing: -0.5);
-  static final poppinsBold28 = GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.black87, letterSpacing: -0.5);
+  // poppinsBold28 merged into poppinsBold24 with fontSize variation
   static final poppinsW600_16 = GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600);
   static final poppinsW600_15 = GoogleFonts.poppins(fontSize: 15, fontWeight: FontWeight.w500, color: Colors.white70);
   static final poppinsW600_14 = GoogleFonts.poppins(fontSize: 14, color: Colors.grey);
@@ -31,8 +31,6 @@ class _S {
   static final poppinsBold13 = GoogleFonts.poppins(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87);
   static final poppins11Grey = GoogleFonts.poppins(fontSize: 11, color: Colors.grey);
   static final poppinsBold12Section = GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1.2, color: Colors.black54);
-  static final poppinsW600_12 = GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.w600);
-  static final poppinsBold10White = GoogleFonts.poppins(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white);
   static final poppinsBold9Amber = GoogleFonts.poppins(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.amber[900]);
   static final poppinsBold28White = GoogleFonts.poppins(fontSize: 28, fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: -0.5);
   static final poppinsBold12Green = GoogleFonts.poppins(fontSize: 12, fontWeight: FontWeight.bold, color: const Color(0xFF00E676));
@@ -167,21 +165,25 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
 
         if (isLargeScreen) {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: const Color(0xFFF5F6FA),
             body: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AnimatedContainer(
-                  duration: DashboardConfig.animationDuration,
-                  curve: DashboardConfig.animationCurve,
-                  width: _isSidebarOpen ? DashboardConfig.sidebarWidth : 0,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      minWidth: DashboardConfig.sidebarWidth,
-                      maxWidth: DashboardConfig.sidebarWidth,
-                      alignment: Alignment.topLeft,
-                      child: sidebar,
+                // [PERF] RepaintBoundary: sidebar statis, tidak repaint saat konten scroll
+                RepaintBoundary(
+                  child: AnimatedContainer(
+                    duration: DashboardConfig.animationDuration,
+                    curve: DashboardConfig.animationCurve,
+                    width: _isSidebarOpen ? DashboardConfig.sidebarWidth : 0,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        minWidth: DashboardConfig.sidebarWidth,
+                        maxWidth: DashboardConfig.sidebarWidth,
+                        alignment: Alignment.topLeft,
+                        child: sidebar,
+                      ),
                     ),
                   ),
                 ),
@@ -216,6 +218,7 @@ class _UserDashboardScreenState extends State<UserDashboardScreen> with SingleTi
         } else {
           // Mobile Layout
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF8F9FD),
             extendBodyBehindAppBar: true,
@@ -245,7 +248,7 @@ class _DashboardSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final isLargeScreen = width >= DashboardConfig.tabletBreakpoint;
     final double metricPadH = isLargeScreen ? 28 : 20;
 

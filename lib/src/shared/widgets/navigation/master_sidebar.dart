@@ -149,6 +149,18 @@ class SidebarNavigationHelper {
     }
 
     // ═══════════════════════════════════════════════════
+    // CASE 4.6: Riwayat Pembayaran → InvoiceArguments
+    // ═══════════════════════════════════════════════════
+    if (routeName == '/riwayat_pembayaran') {
+      Navigator.of(context).pushNamed(routeName, arguments: InvoiceArguments(
+        profile: profile,
+        tenant: tenant,
+        pengguna: pengguna,
+      ));
+      return;
+    }
+
+    // ═══════════════════════════════════════════════════
     // CASE 5: Direct widget push (tanpa named route)
     // ═══════════════════════════════════════════════════
     if (routeName == '/inventory_hub') {
@@ -216,6 +228,7 @@ enum SidebarMenu {
   pengeluaran,
   inventaris,
   invoice,
+  riwayatPembayaran,
   staff,
   pelanggan,
   laporan,
@@ -233,6 +246,7 @@ class MasterLayout extends StatelessWidget {
   final SidebarMenu activeMenu;
   final Tenant tenant;
   final Pengguna pengguna;
+  final Akun profile;
   final List<Widget>? actions;
   final FloatingActionButton? floatingActionButton;
   final Color? backgroundColor;
@@ -244,17 +258,21 @@ class MasterLayout extends StatelessWidget {
     required this.activeMenu,
     required this.tenant,
     required this.pengguna,
+    required this.profile,
     this.actions,
     this.floatingActionButton,
     this.backgroundColor,
   });
 
   void _handleNavigate(BuildContext context, String routeName) {
-    // Navigasi terpusat: kirim argumen ID agar main.dart yang memproses
-    Navigator.of(context).pushNamed(routeName, arguments: {
-      'tenantID': tenant.id,
-      'penggunaID': pengguna.id,
-    });
+    SidebarNavigationHelper.navigateTo(
+      context: context,
+      routeName: routeName,
+      currentRoute: '/', // Provide a default or pass it if you want MasterLayout to know
+      profile: profile,
+      tenant: tenant,
+      pengguna: pengguna,
+    );
   }
 
   Future<void> _handleLogout(BuildContext context) async {
@@ -449,6 +467,12 @@ class MasterSidebar extends StatelessWidget {
                         label: 'Invoice',
                         isActive: activeMenu == SidebarMenu.invoice,
                         onTap: () => onNavigate('/invoice'),
+                      ),
+                      _SidebarItem(
+                        icon: Icons.history_rounded,
+                        label: 'Riwayat Pembayaran',
+                        isActive: activeMenu == SidebarMenu.riwayatPembayaran,
+                        onTap: () => onNavigate('/riwayat_pembayaran'),
                       ),
                     ]),
 

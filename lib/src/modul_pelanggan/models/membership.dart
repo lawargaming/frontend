@@ -1,35 +1,23 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'membership.g.dart';
-
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) return jsonValue['_id'] as String?;
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable()
+DateTime _dateFromJsonReq(dynamic v) =>
+    v != null ? DateTime.tryParse(v.toString()) ?? DateTime.now() : DateTime.now();
+
 class Membership {
-  @JsonKey(name: '_id')
   String? id;
-
-  @JsonKey(name: 'PelangganID', fromJson: _fieldFromJsonNullable)
   final String? pelangganID;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? paketMembershipID;
-
   final DateTime tanggalMulai;
   final DateTime tanggalKadaluarsa;
-
-  @JsonKey(defaultValue: 'Aktif')
-  final String status; // Aktif, Kadaluarsa
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
+  final String status;
   final String? penjualanID;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
 
   Membership({
@@ -43,6 +31,28 @@ class Membership {
     this.tenantID,
   });
 
-  factory Membership.fromJson(Map<String, dynamic> json) => _$MembershipFromJson(json);
-  Map<String, dynamic> toJson() => _$MembershipToJson(this);
+  factory Membership.fromJson(Map<String, dynamic> json) => Membership(
+        id: json['_id'] as String?,
+        pelangganID: _idFromJson(json['PelangganID']),
+        paketMembershipID: _idFromJson(json['paketMembershipID']),
+        tanggalMulai: _dateFromJsonReq(json['tanggalMulai']),
+        tanggalKadaluarsa: _dateFromJsonReq(json['tanggalKadaluarsa']),
+        status: json['status'] as String? ?? 'Aktif',
+        penjualanID: _idFromJson(json['penjualanID']),
+        tenantID: _idFromJson(json['tenantID']),
+      );
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'tanggalMulai': tanggalMulai.toUtc().toIso8601String(),
+      'tanggalKadaluarsa': tanggalKadaluarsa.toUtc().toIso8601String(),
+      'status': status,
+    };
+    if (id != null) data['_id'] = id;
+    if (pelangganID != null) data['PelangganID'] = pelangganID;
+    if (paketMembershipID != null) data['paketMembershipID'] = paketMembershipID;
+    if (penjualanID != null) data['penjualanID'] = penjualanID;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }

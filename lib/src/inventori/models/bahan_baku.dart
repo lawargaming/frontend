@@ -1,36 +1,19 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'bahan_baku.g.dart';
-
-// Helper Stok (Backend number -> Dart int)
-int _stokFromJson(dynamic json) {
-  return int.tryParse(json.toString()) ?? 0;
-}
-
-// Helper ID/Object
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable()
+int _stokFromJson(dynamic v) => int.tryParse(v.toString()) ?? 0;
+
 class BahanBaku {
-  @JsonKey(name: '_id')
   String? id;
-
   final String namaBahan;
-
-  @JsonKey(fromJson: _stokFromJson)
   final int stok;
-
   final String satuan;
-
-  // Backend mengirim tenantID sebagai ObjectId
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
 
   BahanBaku({
@@ -41,6 +24,22 @@ class BahanBaku {
     this.tenantID,
   });
 
-  factory BahanBaku.fromJson(Map<String, dynamic> json) => _$BahanBakuFromJson(json);
-  Map<String, dynamic> toJson() => _$BahanBakuToJson(this);
+  factory BahanBaku.fromJson(Map<String, dynamic> json) => BahanBaku(
+        id: json['_id'] as String?,
+        namaBahan: json['namaBahan'] as String? ?? '',
+        stok: _stokFromJson(json['stok']),
+        satuan: json['satuan'] as String? ?? '',
+        tenantID: _idFromJson(json['tenantID']),
+      );
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'namaBahan': namaBahan,
+      'stok': stok,
+      'satuan': satuan,
+    };
+    if (id != null) data['_id'] = id;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }

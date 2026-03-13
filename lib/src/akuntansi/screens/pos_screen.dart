@@ -18,8 +18,12 @@ import 'package:badges/badges.dart' as badges;
 import 'package:google_fonts/google_fonts.dart';
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:produk_coba_coba/src/akuntansi/models/item_penjualan.dart';
+import 'package:produk_coba_coba/src/akuntansi/widgets/pelanggan_picker_dialog.dart';
+import 'package:produk_coba_coba/src/modul_pelanggan/models/pelanggan.dart';
 import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.dart';
 import 'package:shimmer/shimmer.dart';
+
+import '../../core/utils/logger.dart';
 
 class PosScreen extends StatefulWidget {
   final Akun profile;
@@ -65,6 +69,9 @@ class _PosScreenState extends State<PosScreen> {
   double _totalCart = 0.0;
   String _currentDate = '';
   bool _isSidebarOpen = true;
+
+  // ── Pelanggan State ──────────────────────────────────────────────────────
+  Pelanggan? _selectedPelanggan;
 
 // --- State Dialog Pembayaran ---
   String _orderType = 'Dine In';
@@ -172,7 +179,7 @@ class _PosScreenState extends State<PosScreen> {
     });
 
     // Tampilkan snackbar konfirmasi di HP
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     if (screenWidth <= 1200) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -236,9 +243,10 @@ class _PosScreenState extends State<PosScreen> {
     setState(() {
       _cart.clear();
       _totalCart = 0.0;
+      _selectedPelanggan = null; // reset pelanggan juga saat cart direset
     });
     setModalState?.call((){});
-    if (kDebugMode) print('[Debug] PosScreen: Keranjang direset.');
+    if (kDebugMode) print('[Debug] PosScreen: Keranjang dan pelanggan direset.');
   }
 
   // --- LOGIKA FILTER ---
@@ -301,6 +309,109 @@ class _PosScreenState extends State<PosScreen> {
     });
   }
   // --- AKHIR FUNGSI UTAMA BARU ---
+
+  // ─── PELANGGAN PICKER ────────────────────────────────────────────────────
+  Future<void> _showPelangganPicker() async {
+    HapticFeedback.lightImpact();
+    if (kDebugMode) Log.i('PosScreen', 'Membuka PelangganPickerDialog...');
+
+    final result = await PelangganPickerHelper.show(
+      context,
+      tenantID: widget.tenantID,
+      currentPelanggan: _selectedPelanggan,
+    );
+
+    if (!mounted) return;
+
+    if (result is Pelanggan) {
+      setState(() => _selectedPelanggan = result);
+      Log.s('PosScreen', 'Pelanggan dipilih: ${result.namaPelanggan} (ID: ${result.id})');
+    } else if (result is PelangganClearSignal) {
+      setState(() => _selectedPelanggan = null);
+      Log.i('PosScreen', 'Pelanggan dihapus dari sesi POS.');
+    }
+    // null → dialog ditutup tanpa aksi, tidak perlu setState
+  }
+
+  // ─── PELANGGAN INDICATOR WIDGET ──────────────────────────────────────────
+  Widget _buildPelangganIndicator() {
+    final bool hasPelanggan = _selectedPelanggan != null;
+
+    if (hasPelanggan) {
+      // Mode: pelanggan sudah terpilih – tampilkan nama + tombol ganti
+      return GestureDetector(
+        onTap: _showPelangganPicker,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF4318FF).withOpacity(0.06),
+            border: Border.all(color: const Color(0xFF4318FF).withOpacity(0.3)),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 28, height: 28,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF4318FF),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  _selectedPelanggan!.namaPelanggan.isNotEmpty
+                      ? _selectedPelanggan!.namaPelanggan[0].toUpperCase()
+                      : '?',
+                  style: GoogleFonts.dmSans(
+                    color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _selectedPelanggan!.namaPelanggan,
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12, fontWeight: FontWeight.w700,
+                        color: const Color(0xFF1B254B),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      _selectedPelanggan!.nomorHp ?? _selectedPelanggan!.tipePelanggan,
+                      style: GoogleFonts.dmSans(fontSize: 10, color: const Color(0xFFA3AED0)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.edit_rounded, color: Color(0xFF4318FF), size: 14),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Mode: belum ada pelanggan – tampilkan tombol Cari/Tambah
+    return ElevatedButton.icon(
+      onPressed: _showPelangganPicker,
+      icon: const Icon(Icons.person_search_rounded, size: 16),
+      label: const Text('Cari / Tambah Pelanggan'),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: const Color(0xFF1B254B),
+        elevation: 0,
+        side: const BorderSide(color: Color(0xFFE9EDF7), width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: GoogleFonts.dmSans(fontWeight: FontWeight.w600, fontSize: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      ),
+    );
+  }
 
   // --- LOGIKA CHECKOUT ---
 
@@ -403,7 +514,7 @@ class _PosScreenState extends State<PosScreen> {
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 300),
                                 curve: Curves.easeInOut,
-                                margin: EdgeInsets.only(left: (_paymentMethodIndex * (MediaQuery.of(context).size.width < 500 ? 100.0 : 130.0)) + 20),
+                                margin: EdgeInsets.only(left: (_paymentMethodIndex * (MediaQuery.sizeOf(context).width < 500 ? 100.0 : 130.0)) + 20),
                                 width: 80, height: 3, color: Colors.black,
                               ),
                             ),
@@ -625,57 +736,66 @@ class _PosScreenState extends State<PosScreen> {
       // Pastikan import model ItemPenjualan sudah ada
       final List<ItemPenjualan> itemPenjualanList = _cart.map((cartItem) {
         final double hargaJual = cartItem.produk.hargaJual ?? 0.0;
-        final double subTotal = cartItem.subtotal;
+        final double sub = cartItem.subtotal;
 
         return ItemPenjualan(
             produkID: cartItem.produk.id!,
             namaProduk: cartItem.produk.namaProduk,
             jumlah: cartItem.quantity,
             hargaJual: hargaJual,
-            subTotal: subTotal,
-            // [UPDATE] Field baru wajib di backend
-            hargaKotor: subTotal,
+            subTotal: sub,
             jumlahDiskon: 0,
-            diskonID: null,
-            sesiBookingID: null
+            sesiBookingID: null,
         );
       }).toList();
 
-      // --- 3. BUAT OBJEK PENJUALAN ---
-      // [FIX ERROR] Sesuaikan nama parameter dengan Model Penjualan yang baru
+      // --- 3. VALIDASI PELANGGAN (wajib dari backend) ---
+      if (_selectedPelanggan == null || (_selectedPelanggan?.id == null)) {
+        Log.w('PosScreen', 'Checkout dibatalkan: pelangganID wajib diisi.');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Row(
+                children: [
+                  Icon(Icons.person_off_rounded, color: Colors.white),
+                  SizedBox(width: 10),
+                  Expanded(child: Text('Pilih pelanggan terlebih dahulu sebelum melanjutkan pembayaran.')),
+                ],
+              ),
+              backgroundColor: const Color(0xFFEE5D50),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              action: SnackBarAction(
+                label: 'Pilih',
+                textColor: Colors.white,
+                onPressed: _showPelangganPicker,
+              ),
+            ),
+          );
+        }
+        setState(() => _isProcessingCheckout = false);
+        setModalState?.call(() {});
+        return;
+      }
+
+      // --- 4. BUAT OBJEK PENJUALAN ---
+      final now = DateTime.now();
       final newPenjualan = Penjualan(
-        // [FIX] Parse tanggal dari String ke DateTime? (Backend terima Date)
-        // Jika backend minta String ISO, ubah model Penjualan fieldnya jadi String.
-        // Tapi di model Flutter kita pakai DateTime?, jadi parse dulu.
-        tanggalPenjualan: DateTime.now(),
-
-        nomorFaktur: 'POS-${DateTime.now().millisecondsSinceEpoch}',
-
-        // [FIX] Field Wajib Baru: jenisPenjualan
+        tanggalTransaksi: now,
+        jenisTransaksi: 'POS',
         jenisPenjualan: _orderType == 'Dine In' ? 'dine-in' : 'takeaway',
-
-        totalBiaya: totalFinal,
-
-        // [FIX] Model baru pakai 'pelangganID', bukan 'namaPelanggan'
-        // Jika Backend (Mongoose) fieldnya 'dataPelanggan' (Ref ObjectId),
-        // Maka kirim null atau ID Pelanggan Umum yang valid.
-        // Jangan kirim string "Guest POS" ke field ObjectId!
-        pelangganID: null, // Biarkan null untuk Guest (jika backend membolehkan)
-
+        totalDibayar: totalFinal,
+        pelangganID: _selectedPelanggan!.id,
         itemPenjualan: itemPenjualanList,
         tenantID: widget.tenantID,
-
-        statusPembayaran: 'PAID',
+        statusPenjualan: 'FINAL',
+        statusBayar: 'PAID',
         sisaTagihan: 0,
-
-        // [FIX] Field penggunaID tidak ada di Model Penjualan Flutter
-        // Backend mungkin ambil dari token, atau jika perlu,
-        // tambahkan field penggunaID di model Penjualan Flutter dulu.
-        // Untuk sekarang hapus dulu agar tidak error undefined parameter.
-        // penggunaID: widget.penggunaID,
       );
 
-      if (kDebugMode) print('[Debug] PosScreen: Mengirim Data Penjualan...');
+      if (kDebugMode) {
+        Log.d('PosScreen', 'Payload penjualan: pelangganID=${newPenjualan.pelangganID}, jenisTransaksi=${newPenjualan.jenisTransaksi}, tanggal=${newPenjualan.tanggalTransaksi}');
+      }
 
       // --- 4. KIRIM KE BACKEND ---
       await _accountingService.createPenjualan(newPenjualan);
@@ -745,13 +865,14 @@ class _PosScreenState extends State<PosScreen> {
       await Future.wait(updateStokFutures);
       if (kDebugMode) print('[Debug] PosScreen: Stok berhasil diupdate.');
 
-      // --- 6. BERSIHKAN CART & REFRESH ---
+      // --- 6. BERSIHKAN CART, PELANGGAN & REFRESH ---
       if (mounted) {
         setState(() {
           _cart.clear();
+          _selectedPelanggan = null; // reset pelanggan setelah transaksi sukses
           _calculateTotal();
         });
-        _loadDataFuture = _loadDependencies(forceRefresh: true); // Reload data terbaru bypass cache
+        _loadDataFuture = _loadDependencies(forceRefresh: true);
       }
 
     } catch (e) {
@@ -840,7 +961,7 @@ class _PosScreenState extends State<PosScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode) print('[Debug] PosScreen: Build dipanggil.');
+
 
     return LayoutBuilder(
       builder: (context, outerConstraints) {
@@ -858,20 +979,25 @@ class _PosScreenState extends State<PosScreen> {
         // ─── DESKTOP (with sidebar) ───
         if (isLargeScreen) {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             body: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOutCubic,
-                  width: _isSidebarOpen ? 270 : 0,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      minWidth: 270,
-                      maxWidth: 270,
-                      alignment: Alignment.topLeft,
-                      child: sidebar,
+                // [PERF] RepaintBoundary: sidebar statis, tidak perlu repaint
+                // saat grid produk di-scroll atau cart berubah.
+                RepaintBoundary(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOutCubic,
+                    width: _isSidebarOpen ? 270 : 0,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        minWidth: 270,
+                        maxWidth: 270,
+                        alignment: Alignment.topLeft,
+                        child: sidebar,
+                      ),
                     ),
                   ),
                 ),
@@ -927,6 +1053,57 @@ class _PosScreenState extends State<PosScreen> {
             centerTitle: false,
             elevation: 1.0,
             actions: [
+              // ── Pelanggan icon di AppBar HP ──
+              Tooltip(
+                message: _selectedPelanggan != null
+                    ? _selectedPelanggan!.namaPelanggan
+                    : 'Cari / Tambah Pelanggan',
+                child: InkWell(
+                  onTap: _showPelangganPicker,
+                  borderRadius: BorderRadius.circular(24),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                    child: _selectedPelanggan != null
+                        ? Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 34, height: 34,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF4318FF),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  _selectedPelanggan!.namaPelanggan.isNotEmpty
+                                      ? _selectedPelanggan!.namaPelanggan[0].toUpperCase()
+                                      : '?',
+                                  style: GoogleFonts.dmSans(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                              // Titik hijau tanda terpilih
+                              Positioned(
+                                right: 0, top: 0,
+                                child: Container(
+                                  width: 9, height: 9,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF05CD99),
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 1.5),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : const Icon(Icons.person_search_rounded, size: 26),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
               badges.Badge(
                 position: badges.BadgePosition.topEnd(top: 10, end: 10),
                 badgeContent: null,
@@ -1000,11 +1177,30 @@ class _PosScreenState extends State<PosScreen> {
 
   // Layout untuk HP (Narrow)
   Widget _buildNarrowLayout() {
-    if (kDebugMode) print('[Debug] PosScreen: Membangun Narrow Layout.');
+
     return Column(
       children: [
-        _buildHeaderToggles(),
-        _buildCategoryFilter(),
+        // [PERF] RepaintBoundary: pelanggan bar statis kecuali saat pelanggan berubah
+        RepaintBoundary(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: Colors.grey[200]!, width: 1)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.person_outline_rounded, size: 16, color: Color(0xFFA3AED0)),
+                const SizedBox(width: 8),
+                Expanded(child: _buildPelangganIndicator()),
+              ],
+            ),
+          ),
+        ),
+        // [PERF] RepaintBoundary: header & kategori filter
+        RepaintBoundary(child: _buildHeaderToggles()),
+        RepaintBoundary(child: _buildCategoryFilter()),
+        // Grid produk = area scroll utama, tidak perlu boundary (sudah ListView)
         Expanded(child: _buildProductGrid()),
       ],
     );
@@ -1012,25 +1208,47 @@ class _PosScreenState extends State<PosScreen> {
 
   // Layout untuk Tablet/Web (Wide)
   Widget _buildWideLayout() {
-    if (kDebugMode) print('[Debug] PosScreen: Membangun Wide Layout.');
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // [PERF] RepaintBoundary: area produk (scroll) terisolasi dari cart
         Expanded(
-          flex: 6, // 60%
-          child: Column(
-            children: [
-              _buildHeaderToggles(),
-              _buildCategoryFilter(),
-              Expanded(child: _buildProductGrid()),
-            ],
+          flex: 6,
+          child: RepaintBoundary(
+            child: Column(
+              children: [
+                RepaintBoundary(child: _buildHeaderToggles()),
+                RepaintBoundary(child: _buildCategoryFilter()),
+                Expanded(child: _buildProductGrid()),
+              ],
+            ),
           ),
         ),
-        // Garis pemisah
         VerticalDivider(width: 1, thickness: 1, color: Colors.grey[300]),
+        // [PERF] RepaintBoundary: cart terisolasi dari grid produk
         Expanded(
-          flex: 4, // 40%
-          child: _buildCartWidget(setModalState: null),
+          flex: 4,
+          child: RepaintBoundary(
+            child: Column(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border(bottom: BorderSide(color: Colors.grey[200]!, width: 1)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Flexible(child: _buildPelangganIndicator()),
+                    ],
+                  ),
+                ),
+                Expanded(child: _buildCartWidget(setModalState: null)),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -1038,9 +1256,9 @@ class _PosScreenState extends State<PosScreen> {
 
   // Widget "Menu FnB", "Booking Venue", dan "Search Bar"
   Widget _buildHeaderToggles() {
-    if (kDebugMode) print('[Debug] PosScreen: Membangun Header Toggles.');
+
     final theme = Theme.of(context);
-    final bool isNarrow = MediaQuery.of(context).size.width <= 700;
+    final bool isNarrow = MediaQuery.sizeOf(context).width <= 700;
 
     // Definisikan search bar sebagai widget terpisah
     Widget searchBarWidget = TextField(
@@ -1136,7 +1354,7 @@ class _PosScreenState extends State<PosScreen> {
 
   // Widget Filter Kategori
   Widget _buildCategoryFilter() {
-    if (kDebugMode) print('[Debug] PosScreen: Membangun Category Filter.');
+
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 16.0),
@@ -1393,35 +1611,105 @@ class _PosScreenState extends State<PosScreen> {
 
   Widget _buildCartHeader() {
     final theme = Theme.of(context);
+    final bool hasPelanggan = _selectedPelanggan != null;
+
     return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Text(
-              'Order (${_cart.length})',
-              style: theme.textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-              overflow: TextOverflow.ellipsis,
-            ),
+          // Baris 1: Judul Order
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Order (${_cart.length})',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: Colors.white, fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: ElevatedButton.icon(
-              icon: const Icon(Icons.person_add_alt_1, size: 18),
-              label: const FittedBox(child: Text('Pelanggan', maxLines: 1)),
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fitur Pelanggan segera hadir.')));
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: theme.colorScheme.secondary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0)),
-                minimumSize: const Size(0, 36),
+          const SizedBox(height: 10),
+
+          // Baris 2: Pelanggan Info
+          GestureDetector(
+            onTap: _showPelangganPicker,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: hasPelanggan
+                    ? const Color(0xFF4318FF).withOpacity(0.15)
+                    : Colors.white.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: hasPelanggan
+                      ? const Color(0xFF4318FF).withOpacity(0.5)
+                      : Colors.white.withOpacity(0.12),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (hasPelanggan) ...[
+                    Container(
+                      width: 26, height: 26,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4318FF),
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        _selectedPelanggan!.namaPelanggan.isNotEmpty
+                            ? _selectedPelanggan!.namaPelanggan[0].toUpperCase()
+                            : '?',
+                        style: GoogleFonts.dmSans(
+                          color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _selectedPelanggan!.namaPelanggan,
+                            style: GoogleFonts.dmSans(
+                              color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (_selectedPelanggan!.nomorHp != null)
+                            Text(
+                              _selectedPelanggan!.nomorHp!,
+                              style: GoogleFonts.dmSans(color: Colors.grey[400], fontSize: 10),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.edit_rounded, color: Color(0xFF4318FF), size: 13),
+                  ] else ...[
+                    Icon(Icons.person_search_rounded, color: Colors.grey[500], size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Belum ada pelanggan — ketuk untuk memilih',
+                        style: GoogleFonts.dmSans(
+                          color: Colors.grey[500], fontSize: 11,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: Colors.grey[600], size: 16),
+                  ],
+                ],
               ),
             ),
-          )
+          ),
         ],
       ),
     );
@@ -1783,7 +2071,7 @@ class _PosScreenState extends State<PosScreen> {
 
         // 3. [PERBAIKAN PENTING] Tutup Bottom Sheet Cart jika sedang terbuka (Mode Mobile)
         // Kita cek apakah width layar < 1200 (batas mobile layout kita)
-        if (MediaQuery.of(context).size.width <= 1200) {
+        if (MediaQuery.sizeOf(context).width <= 1200) {
           // Cek apakah ada bottom sheet yang aktif agar tidak menutup screen utama
           if (Navigator.canPop(context)) {
             Navigator.of(context).pop();
@@ -1800,7 +2088,7 @@ class _PosSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double width = MediaQuery.of(context).size.width;
+    final double width = MediaQuery.sizeOf(context).width;
     final bool isLargeScreen = width > 1200;
 
     int crossAxisCount = 2;
@@ -1896,3 +2184,4 @@ class _PosSkeleton extends StatelessWidget {
     }
   }
 }
+

@@ -1,25 +1,14 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'resep_item.g.dart';
-
-// [PERBAIKAN] Ubah return type jadi String (bukan String?)
-// dan berikan default value '' jika null.
-String _fieldFromJson(dynamic jsonValue) {
-  if (jsonValue == null) return '';
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String? ?? '';
-  }
+String _fieldFromJson(dynamic v) {
+  if (v == null) return '';
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String? ?? '';
   return '';
 }
 
-@JsonSerializable()
 class ResepItem {
-  // Backend: "bahanBakuID" (ObjectId ref BahanBaku)
-  // [PERBAIKAN] Gunakan helper yang baru (_fieldFromJson)
-  @JsonKey(name: 'bahanBakuID', fromJson: _fieldFromJson)
   final String bahanBakuID;
-
   final int jumlah;
   final String satuan;
 
@@ -29,6 +18,15 @@ class ResepItem {
     required this.satuan,
   });
 
-  factory ResepItem.fromJson(Map<String, dynamic> json) => _$ResepItemFromJson(json);
-  Map<String, dynamic> toJson() => _$ResepItemToJson(this);
+  factory ResepItem.fromJson(Map<String, dynamic> json) => ResepItem(
+        bahanBakuID: _fieldFromJson(json['bahanBakuID']),
+        jumlah: (json['jumlah'] as num?)?.toInt() ?? 0,
+        satuan: json['satuan'] as String? ?? '',
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bahanBakuID': bahanBakuID,
+        'jumlah': jumlah,
+        'satuan': satuan,
+      };
 }

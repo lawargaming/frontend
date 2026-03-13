@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:gap/gap.dart';
 import 'package:shimmer/shimmer.dart';

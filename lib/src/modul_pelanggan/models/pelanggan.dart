@@ -1,37 +1,21 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'pelanggan.g.dart';
-
-// Helper untuk menangani ID MongoDB
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) return jsonValue['_id'] as String?;
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable()
 class Pelanggan {
-  @JsonKey(name: '_id')
   String? id;
-
   final String namaPelanggan;
-
-  // Enum: 'umum', 'korporat', 'member'
-  @JsonKey(defaultValue: 'umum')
   final String tipePelanggan;
-
   final String? nomorHp;
   final String? email;
   final String? alamat;
-
-  @JsonKey(defaultValue: 0)
   final double saldoPiutang;
-
-  @JsonKey(defaultValue: 0)
   final double poinLoyalitas;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
 
   Pelanggan({
@@ -46,6 +30,30 @@ class Pelanggan {
     this.tenantID,
   });
 
-  factory Pelanggan.fromJson(Map<String, dynamic> json) => _$PelangganFromJson(json);
-  Map<String, dynamic> toJson() => _$PelangganToJson(this);
+  factory Pelanggan.fromJson(Map<String, dynamic> json) => Pelanggan(
+        id: json['_id'] as String?,
+        namaPelanggan: json['namaPelanggan'] as String? ?? '',
+        tipePelanggan: json['tipePelanggan'] as String? ?? 'umum',
+        nomorHp: json['nomorHp'] as String?,
+        email: json['email'] as String?,
+        alamat: json['alamat'] as String?,
+        saldoPiutang: (json['saldoPiutang'] as num?)?.toDouble() ?? 0,
+        poinLoyalitas: (json['poinLoyalitas'] as num?)?.toDouble() ?? 0,
+        tenantID: _idFromJson(json['tenantID']),
+      );
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'namaPelanggan': namaPelanggan,
+      'tipePelanggan': tipePelanggan,
+    };
+    if (id != null) data['_id'] = id;
+    if (nomorHp != null) data['nomorHp'] = nomorHp;
+    if (email != null) data['email'] = email;
+    if (alamat != null) data['alamat'] = alamat;
+    if (saldoPiutang != 0) data['saldoPiutang'] = saldoPiutang;
+    if (poinLoyalitas != 0) data['poinLoyalitas'] = poinLoyalitas;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }

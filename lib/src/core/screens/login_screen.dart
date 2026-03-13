@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 
 // Services
@@ -228,6 +228,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
         child: Center(

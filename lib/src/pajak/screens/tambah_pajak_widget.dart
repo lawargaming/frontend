@@ -3,11 +3,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 
 import 'package:produk_coba_coba/src/pajak/models/pajak.dart';
 import 'package:produk_coba_coba/services/pajak_service.dart';
+import '../../shared/widgets/app_overlay_dialog.dart';
 
 class TambahPajakWidget extends StatefulWidget {
   final String tenantID;
@@ -32,7 +33,7 @@ class _TambahPajakWidgetState extends State<TambahPajakWidget> {
 
   int _modelPerhitungan = 2;   // Default: Exclusive
   int _prioritas = 1;
-  String _tipePajak = 'Per Produk';
+  bool _tipePajak = true;  // true = Per Produk, false = Per Transaksi
   bool _statusPajak = true;
   bool _isSaving = false;
 
@@ -71,11 +72,28 @@ class _TambahPajakWidgetState extends State<TambahPajakWidget> {
     {'value': 2, 'label': 'P2 (Setelah P1)'},
   ];
 
-  static const _tipeOptions = ['Per Produk', 'Per Transaksi'];
+  static const _tipeOptions = [
+    {'value': true, 'label': 'Per Produk', 'desc': 'Pajak dihitung per item produk'},
+    {'value': false, 'label': 'Per Transaksi', 'desc': 'Pajak dihitung dari total transaksi'},
+  ];
 
   // ─── SAVE ───
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+
+    // ── Auto-switch warning untuk pajak transaksi ──
+    if (_tipePajak == false && _statusPajak) {
+      final proceed = await AppOverlayDialog.showConfirm(
+        context,
+        title: 'Pajak Transaksi Baru',
+        message: 'Hanya boleh 1 pajak transaksi aktif.\n\nPajak transaksi lama akan otomatis di-nonaktifkan oleh sistem.',
+        confirmText: 'Lanjut',
+        cancelText: 'Batal',
+        confirmColor: const Color(0xFF333333),
+      );
+      if (!proceed) return;
+    }
+
     setState(() => _isSaving = true);
 
     try {
@@ -88,7 +106,6 @@ class _TambahPajakWidgetState extends State<TambahPajakWidget> {
         prioritas: _prioritas,
         tipePajak: _tipePajak,
         statusPajak: _statusPajak,
-        // akunPajakID dikosongkan dulu — nanti integrasikan dengan picker Akun Kas
       );
 
       if (isEdit) {
@@ -100,17 +117,29 @@ class _TambahPajakWidgetState extends State<TambahPajakWidget> {
       HapticFeedback.mediumImpact();
       if (mounted) {
         Navigator.of(context).pop(true); // return true = success
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(isEdit ? 'Pajak berhasil diperbarui' : 'Pajak baru berhasil ditambahkan'),
-            backgroundColor: const Color(0xFF4CAF50),
-          ),
-        );
+
+        // Info: jika pajak transaksi → beri tahu auto-switch
+        if (_tipePajak == false && _statusPajak) {
+          AppOverlayDialog.showSuccess(
+            context,
+            title: isEdit ? 'Pajak Diperbarui' : 'Pajak Ditambahkan',
+            message: '${_namaCtrl.text.trim()} aktif.\nPajak transaksi lainnya otomatis dimatikan.',
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isEdit ? 'Pajak berhasil diperbarui' : 'Pajak baru berhasil ditambahkan'),
+              backgroundColor: const Color(0xFF4CAF50),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal: $e'), backgroundColor: Colors.red),
+        AppOverlayDialog.showError(
+          context,
+          title: isEdit ? 'Gagal Update Pajak' : 'Gagal Tambah Pajak',
+          message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
         );
         setState(() => _isSaving = false);
       }
@@ -369,14 +398,17 @@ class _TambahPajakWidgetState extends State<TambahPajakWidget> {
       children: [
         _buildLabel('Tipe Pajak'),
         const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
+        DropdownButtonFormField<bool>(
           value: _tipePajak,
           decoration: _inputDecoration(null),
           style: AppTextStyles.dmSans14Color,
           items: _tipeOptions.map((opt) {
-            return DropdownMenuItem<String>(value: opt, child: Text(opt, style: AppTextStyles.dmSans13));
+            return DropdownMenuItem<bool>(
+              value: opt['value'] as bool,
+              child: Text(opt['label'] as String, style: AppTextStyles.dmSans13),
+            );
           }).toList(),
-          onChanged: (v) => setState(() => _tipePajak = v ?? 'Per Produk'),
+          onChanged: (v) => setState(() => _tipePajak = v ?? true),
         ),
       ],
     );

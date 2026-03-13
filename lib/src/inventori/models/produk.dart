@@ -1,48 +1,23 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 import 'resep_item.dart';
 
-part 'produk.g.dart';
-
-// Helper ID/Object
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-@JsonSerializable(explicitToJson: true)
 class Produk {
-  @JsonKey(name: '_id')
   String? id;
-
   final String namaProduk;
-
-  @JsonKey(defaultValue: 0)
   final int? stok;
-
-  @JsonKey(defaultValue: 0)
   final double? hargaDasar;
-
-  @JsonKey(defaultValue: 0)
   final double? hargaJual;
-
-  @JsonKey(name: 'gambarProduk')
   final String? gambar;
-
   final String? keterangan;
-
-  // Relasi ke Kategori & Tenant
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? kategoriID;
-
-  @JsonKey(fromJson: _fieldFromJsonNullable)
   final String? tenantID;
-
-  // Embedded Array Resep
-  @JsonKey(defaultValue: [])
   final List<ResepItem> resep;
 
   Produk({
@@ -51,13 +26,47 @@ class Produk {
     this.stok,
     this.hargaDasar,
     this.hargaJual,
-    this.kategoriID,
-    this.keterangan,
     this.gambar,
+    this.keterangan,
+    this.kategoriID,
     this.tenantID,
     required this.resep,
   });
 
-  factory Produk.fromJson(Map<String, dynamic> json) => _$ProdukFromJson(json);
-  Map<String, dynamic> toJson() => _$ProdukToJson(this);
+  factory Produk.fromJson(Map<String, dynamic> json) {
+    final rawResep = json['resep'];
+    List<ResepItem> resep = [];
+    if (rawResep is List) {
+      resep = rawResep.map((e) => ResepItem.fromJson(e as Map<String, dynamic>)).toList();
+    }
+
+    return Produk(
+      id: json['_id'] as String?,
+      namaProduk: json['namaProduk'] as String? ?? '',
+      stok: json['stok'] as int? ?? 0,
+      hargaDasar: (json['hargaDasar'] as num?)?.toDouble() ?? 0,
+      hargaJual: (json['hargaJual'] as num?)?.toDouble() ?? 0,
+      gambar: json['gambarProduk'] as String?,
+      keterangan: json['keterangan'] as String?,
+      kategoriID: _idFromJson(json['kategoriID']),
+      tenantID: _idFromJson(json['tenantID']),
+      resep: resep,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'namaProduk': namaProduk,
+      'resep': resep.map((e) => e.toJson()).toList(),
+    };
+    if (id != null) data['_id'] = id;
+    if (stok != null) data['stok'] = stok;
+    if (hargaDasar != null) data['hargaDasar'] = hargaDasar;
+    if (hargaJual != null) data['hargaJual'] = hargaJual;
+    if (gambar != null) data['gambarProduk'] = gambar;
+    if (keterangan != null) data['keterangan'] = keterangan;
+    if (kategoriID != null) data['kategoriID'] = kategoriID;
+    if (tenantID != null) data['tenantID'] = tenantID;
+    return data;
+  }
 }

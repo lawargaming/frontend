@@ -9,9 +9,11 @@ import 'package:shimmer/shimmer.dart';
 // Models & Services
 import 'package:produk_coba_coba/src/inventori/models/produk.dart';
 import 'package:produk_coba_coba/src/inventori/screens/produk_form_screen.dart';
+import 'package:produk_coba_coba/src/inventori/screens/kelola_pajak_produk_dialog.dart';
 import 'package:produk_coba_coba/services/inventory_service.dart';
 import 'package:produk_coba_coba/src/core/constants/permission_constants.dart';
 import 'package:produk_coba_coba/src/core/widgets/permission_guard.dart';
+import '../../shared/widgets/app_overlay_dialog.dart';
 
 class ProdukListScreen extends StatefulWidget {
   final String tenantID;
@@ -64,7 +66,13 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
       });
     } catch (e) {
       setState(() => _isLoading = false);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal: $e')));
+      if (mounted) {
+        AppOverlayDialog.showError(
+          context,
+          title: 'Gagal Memuat Produk',
+          message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+        );
+      }
     }
   }
 
@@ -88,15 +96,19 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
       _loadProduk();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(isEdit ? 'Produk diperbarui' : 'Produk ditambahkan'),
-              backgroundColor: Colors.green,
-            )
+          SnackBar(
+            content: Text(isEdit ? 'Produk diperbarui' : 'Produk ditambahkan'),
+            backgroundColor: Colors.green,
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red));
+        AppOverlayDialog.showError(
+          context,
+          title: isEdit ? 'Gagal Update Produk' : 'Gagal Tambah Produk',
+          message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+        );
       }
     }
   }
@@ -119,7 +131,6 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
               const SizedBox(height: 24),
               Row(
                 children: [
-                  // Thumbnail kecil di header sheet
                   Container(
                     width: 50, height: 50,
                     decoration: BoxDecoration(
@@ -145,6 +156,7 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
               ),
               const SizedBox(height: 32),
 
+              // ── EDIT PRODUK ──
               PermissionGuard(
                 permission: PermissionConstants.kelolaProduk,
                 child: ListTile(
@@ -158,6 +170,24 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+
+              // ── KELOLA PAJAK PRODUK ──
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: const Color(0xFFF0F4FF), borderRadius: BorderRadius.circular(10)),
+                  child: const Icon(Icons.receipt_long_rounded, color: Color(0xFF4361EE)),
+                ),
+                title: Text("Kelola Pajak Produk", style: AppTextStyles.w600_13),
+                subtitle: Text("Assign atau hapus pajak untuk produk ini", style: AppTextStyles.bodyLarge.copyWith(fontSize: 12.0, color: Colors.grey)),
+                onTap: () {
+                  Navigator.pop(context);
+                  _openKelolaPajak(produk);
+                },
+              ),
+              const SizedBox(height: 8),
+
+              // ── HAPUS PRODUK ──
               PermissionGuard(
                 permission: PermissionConstants.kelolaProduk,
                 child: ListTile(
@@ -186,38 +216,44 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
     }
   }
 
-  void _confirmDelete(Produk produk) {
+  void _openKelolaPajak(Produk produk) {
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text("Hapus Produk?"),
-        content: Text("Yakin hapus '${produk.namaProduk}'?", style: GoogleFonts.poppins()),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Batal", style: TextStyle(color: Colors.grey))),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, elevation: 0),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              if (produk.id != null) {
-                try {
-                  await _apiService.deleteProduk(produk.id!);
-                  _loadProduk();
-                } catch (e) {
-                  // handle error
-                }
-              }
-            },
-            child: const Text("Hapus", style: TextStyle(color: Colors.white)),
-          )
-        ],
+      builder: (ctx) => KelolaPajakProdukDialog(
+        produk: produk,
+        tenantID: widget.tenantID,
       ),
     );
+  }
+
+  void _confirmDelete(Produk produk) async {
+    final confirm = await AppOverlayDialog.showConfirm(
+      context,
+      title: 'Hapus Produk',
+      message: 'Yakin hapus "${produk.namaProduk}"?\nData akan dihapus permanen.',
+      confirmText: 'Hapus',
+      cancelText: 'Batal',
+    );
+    if (confirm && produk.id != null) {
+      try {
+        await _apiService.deleteProduk(produk.id!);
+        _loadProduk();
+      } catch (e) {
+        if (mounted) {
+          AppOverlayDialog.showError(
+            context,
+            title: 'Gagal Hapus Produk',
+            message: e.toString().replaceAll('Exception: ', '').replaceAll('ServerException: ', ''),
+          );
+        }
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
         title: Text('Daftar Produk', style: GoogleFonts.poppins(fontWeight: FontWeight.w600, color: Colors.black87)),
@@ -235,7 +271,7 @@ class _ProdukListScreenState extends State<ProdukListScreen> {
           // SEARCH BAR
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: Colors.white,
             ),
             child: TextField(

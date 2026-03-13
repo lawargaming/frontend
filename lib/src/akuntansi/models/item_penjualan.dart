@@ -1,61 +1,66 @@
-import 'package:json_annotation/json_annotation.dart';
+// Manual fromJson/toJson - no .g.dart needed
 
-part 'item_penjualan.g.dart';
-
-// --- HELPER PARSING ID ---
-String? _fieldFromJsonNullable(dynamic jsonValue) {
-  if (jsonValue == null) return null;
-  if (jsonValue is String) return jsonValue;
-  if (jsonValue is Map<String, dynamic>) {
-    return jsonValue['_id'] as String?;
-  }
+String? _idFromJson(dynamic v) {
+  if (v == null) return null;
+  if (v is String) return v;
+  if (v is Map<String, dynamic>) return v['_id'] as String?;
   return null;
 }
 
-// --- HELPER UNTUK BACA DISKON (Dual Key) ---
-// Backend mengirim 'dataDiskon' tapi minta 'diskonID' saat create
-Object? _readDiskonID(Map json, String key) {
-  return json['diskonID'] ?? json['dataDiskon'];
+double _numToDouble(dynamic v) {
+  if (v == null) return 0;
+  if (v is num) return v.toDouble();
+  return double.tryParse(v.toString()) ?? 0;
 }
 
-@JsonSerializable()
 class ItemPenjualan {
-  @JsonKey(name: 'produkID', fromJson: _fieldFromJsonNullable)
-  final String? produkID;
-
-  final String namaProduk;
-
-  @JsonKey(name: 'sesiBookingID', fromJson: _fieldFromJsonNullable)
   final String? sesiBookingID;
-
+  final String? produkID;
+  final String namaProduk;
   final int jumlah;
   final double hargaJual;
-
-  // Baca dari 'diskonID' atau 'dataDiskon'
-  @JsonKey(name: 'diskonID', fromJson: _fieldFromJsonNullable, readValue: _readDiskonID)
-  final String? diskonID;
-
-  @JsonKey(defaultValue: 0)
-  final double jumlahDiskon;
-
-  @JsonKey(defaultValue: 0)
-  final double hargaKotor;
-
-  @JsonKey(name: 'subtotal', defaultValue: 0)
   final double subTotal;
+  final double jumlahDiskon;
+  final double total;
+  final double jumlahPajak;
+  final double totalharga;
 
   ItemPenjualan({
+    this.sesiBookingID,
     this.produkID,
     required this.namaProduk,
-    this.sesiBookingID,
     required this.jumlah,
-    required this.hargaJual,
-    this.diskonID,
-    this.jumlahDiskon = 0,
-    this.hargaKotor = 0,
+    this.hargaJual = 0,
     this.subTotal = 0,
+    this.jumlahDiskon = 0,
+    this.total = 0,
+    this.jumlahPajak = 0,
+    this.totalharga = 0,
   });
 
-  factory ItemPenjualan.fromJson(Map<String, dynamic> json) => _$ItemPenjualanFromJson(json);
-  Map<String, dynamic> toJson() => _$ItemPenjualanToJson(this);
+  factory ItemPenjualan.fromJson(Map<String, dynamic> json) {
+    return ItemPenjualan(
+      sesiBookingID: _idFromJson(json['sesiBookingID']),
+      produkID: _idFromJson(json['produkID']),
+      namaProduk: json['namaProduk'] as String? ?? '',
+      jumlah: (json['jumlah'] as num?)?.toInt() ?? 0,
+      hargaJual: _numToDouble(json['hargaJual']),
+      subTotal: _numToDouble(json['subTotal']),
+      jumlahDiskon: _numToDouble(json['jumlahDiskon']),
+      total: _numToDouble(json['total']),
+      jumlahPajak: _numToDouble(json['jumlahPajak']),
+      totalharga: _numToDouble(json['totalharga']),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    final data = <String, dynamic>{
+      'namaProduk': namaProduk,
+      'jumlah': jumlah,
+      'hargaJual': hargaJual,
+    };
+    if (sesiBookingID != null) data['sesiBookingID'] = sesiBookingID;
+    if (produkID != null) data['produkID'] = produkID;
+    return data;
+  }
 }

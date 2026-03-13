@@ -100,6 +100,7 @@ class _AkunKasListScreenState extends State<AkunKasListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: const Text('Manajemen Akun Kas'),
       ),

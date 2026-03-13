@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:produk_coba_coba/src/core/utils/app_text_styles.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:gap/gap.dart';
 
 // --- CORE IMPORTS ---
-import 'package:produk_coba_coba/src/core/models/akun.dart';
-import 'package:produk_coba_coba/src/core/models/tenant.dart';
-import 'package:produk_coba_coba/src/core/models/pengguna.dart';
+
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
 import 'package:produk_coba_coba/services/auth_service.dart';
 
@@ -123,11 +121,13 @@ class _KeuanganDashboardScreenState extends State<KeuanganDashboardScreen>
           tabController: _tabController,
           isLargeScreen: isLargeScreen,
           tenantID: widget.args.tenant.id,
+          penggunaID: widget.args.pengguna.id!,
         );
 
         // --- DESKTOP ---
         if (isLargeScreen) {
           return Scaffold(
+            resizeToAvoidBottomInset: false,
             key: _scaffoldKey,
             backgroundColor: KeuanganColors.bgScaffold,
             body: Row(
@@ -203,7 +203,7 @@ class _KeuanganSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
+    final width = MediaQuery.sizeOf(context).width;
     final isLargeScreen = width >= _KeuanganConfig.tabletBreakpoint;
     final margin = isLargeScreen ? 24.0 : 16.0;
 
@@ -345,11 +345,13 @@ class _KeuanganBody extends StatelessWidget {
   final TabController tabController;
   final bool isLargeScreen;
   final String tenantID;
+  final String penggunaID;
 
   const _KeuanganBody({
     required this.tabController,
     required this.isLargeScreen,
     required this.tenantID,
+    required this.penggunaID,
   });
 
   @override
@@ -550,7 +552,7 @@ class _KeuanganBody extends StatelessWidget {
               children: [
                 RingkasanLabaRugiTab(tenantID: tenantID),
                 MutasiArusKasTab(tenantID: tenantID),
-                AkunKasBankTab(tenantID: tenantID),
+                AkunKasBankTab(tenantID: tenantID, penggunaID: penggunaID),
               ],
             ),
           ),
