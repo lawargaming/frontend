@@ -1,5 +1,5 @@
 // [FILE: lib/services/pajak_service.dart]
-// Service untuk fitur Pajak — CRUD Master Pajak + Assign/Unassign Produk + Hitung Pajak Per Produk
+// Service untuk fitur Pajak — CRUD Master Pajak + Assign/Unassign Produk + Simulasi Pajak Per Produk & Per Transaksi
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -165,17 +165,18 @@ class PajakService extends BaseApiService {
   }
 
   // ===========================================================================
-  // MODULE: HITUNG PAJAK PER PRODUK
+  // MODULE: SIMULASI PAJAK
   // ===========================================================================
 
-  /// POST /api/pajak/hitung-pajak-produk — Preview perhitungan pajak produk
+  /// POST /api/pajak/simulasi-produk — Simulasi/preview kalkulasi pajak per produk
+  /// Mengirim produkID + harga, backend menghitung pajak yang terpasang pada produk tersebut.
   /// Returns: { hargaAwal, totalPajak, grandTotal, rincian: [...] }
   Future<HasilPajakProduk> hitungPajakProduk({
     required String produkID,
     required double harga,
   }) async {
     try {
-      if (kDebugMode) print('🧮 [PajakService] Hitung pajak produk: $produkID @ Rp $harga');
+      if (kDebugMode) print('🧮 [PajakService] Simulasi pajak produk: $produkID @ Rp $harga');
 
       final response = await dio.post(
         '$_pathPajak/simulasi-produk',
@@ -189,17 +190,51 @@ class PajakService extends BaseApiService {
       final result = HasilPajakProduk.fromJson(raw);
 
       if (kDebugMode) {
-        print('✅ [PajakService] HitungPajakProduk: hargaAwal=${result.hargaAwal} | totalPajak=${result.totalPajak} | grandTotal=${result.grandTotal} | rincian=${result.rincian.length}');
+        print('✅ [PajakService] SimulasiProduk: hargaAwal=${result.hargaAwal} | totalPajak=${result.totalPajak} | grandTotal=${result.grandTotal} | rincian=${result.rincian.length}');
       }
       return result;
     } on DioException catch (e) {
-      final msg = e.response?.data['message'] ?? 'Gagal hitung pajak produk';
+      final msg = e.response?.data['message'] ?? 'Gagal simulasi pajak produk';
+      throw ServerException(msg);
+    }
+  }
+
+  /// POST /api/pajak/simulasi-transaksi — Simulasi/preview kalkulasi pajak per transaksi
+  /// Mengirim subtotal transaksi, backend mengambil 1 pajak transaksi aktif milik tenant
+  /// dan menghitung hasilnya.
+  /// Returns: { hargaAwal, totalPajak, grandTotal, rincian: [...] }
+  Future<HasilPajakTransaksi> hitungPajakTransaksi({
+    required double subtotal,
+  }) async {
+    try {
+      if (kDebugMode) print('🧮 [PajakService] Simulasi pajak transaksi @ subtotal: Rp $subtotal');
+
+      final response = await dio.post(
+        '$_pathPajak/simulasi-transaksi',
+        data: {
+          'subtotal': subtotal,
+        },
+      );
+
+      final raw = unwrapData(response.data);
+      final result = HasilPajakTransaksi.fromJson(raw);
+
+      if (kDebugMode) {
+        print('✅ [PajakService] SimulasiTransaksi: hargaAwal=${result.hargaAwal} | totalPajak=${result.totalPajak} | grandTotal=${result.grandTotal}');
+      }
+      return result;
+    } on DioException catch (e) {
+      final msg = e.response?.data['message'] ?? 'Gagal simulasi pajak transaksi';
       throw ServerException(msg);
     }
   }
 }
 
-/// Hasil perhitungan pajak per-produk dari backend
+// =============================================================================
+// MODELS: Hasil Simulasi Pajak
+// =============================================================================
+
+/// Hasil simulasi pajak per-produk dari backend (/api/pajak/simulasi-produk)
 class HasilPajakProduk {
   final double hargaAwal;
   final double totalPajak;
@@ -222,15 +257,20 @@ class HasilPajakProduk {
       rincian: rawRincian.map((r) => RincianPajakProduk.fromJson(r)).toList(),
     );
   }
+
+  bool get adaPajak => rincian.isNotEmpty;
 }
 
+/// Rincian tiap pajak dalam hasil simulasi produk
 class RincianPajakProduk {
+  final String? id;
   final String namaPajak;
   final double tarifPajak;
   final double jumlah;
-  final String model;
+  final String model; // 'Inclusive' | 'Exclusive' | 'Compound'
 
   const RincianPajakProduk({
+    this.id,
     required this.namaPajak,
     required this.tarifPajak,
     required this.jumlah,
@@ -239,10 +279,72 @@ class RincianPajakProduk {
 
   factory RincianPajakProduk.fromJson(Map<String, dynamic> json) {
     return RincianPajakProduk(
+      id: json['_id'] as String?,
       namaPajak: json['namaPajak'] as String? ?? '',
       tarifPajak: (json['tarifPajak'] as num?)?.toDouble() ?? 0,
       jumlah: (json['jumlah'] as num?)?.toDouble() ?? 0,
       model: json['model'] as String? ?? 'Exclusive',
     );
   }
+
+  String get tarifLabel => '${tarifPajak.toStringAsFixed(tarifPajak.truncateToDouble() == tarifPajak ? 0 : 1)}%';
+}
+
+// =============================================================================
+
+/// Hasil simulasi pajak per-transaksi dari backend (/api/pajak/simulasi-transaksi)
+class HasilPajakTransaksi {
+  final double hargaAwal;   // subtotal yang dikirim
+  final double totalPajak;
+  final double grandTotal;
+  final List<RincianPajakTransaksi> rincian;
+
+  const HasilPajakTransaksi({
+    required this.hargaAwal,
+    required this.totalPajak,
+    required this.grandTotal,
+    required this.rincian,
+  });
+
+  factory HasilPajakTransaksi.fromJson(Map<String, dynamic> json) {
+    final rawRincian = json['rincian'] as List? ?? [];
+    return HasilPajakTransaksi(
+      hargaAwal: (json['hargaAwal'] as num?)?.toDouble() ?? 0,
+      totalPajak: (json['totalPajak'] as num?)?.toDouble() ?? 0,
+      grandTotal: (json['grandTotal'] as num?)?.toDouble() ?? 0,
+      rincian: rawRincian.map((r) => RincianPajakTransaksi.fromJson(r)).toList(),
+    );
+  }
+
+  /// true jika ada pajak transaksi yang aktif untuk tenant ini
+  bool get adaPajakTransaksi => rincian.isNotEmpty;
+}
+
+/// Rincian pajak dalam hasil simulasi transaksi
+class RincianPajakTransaksi {
+  final String? id;
+  final String namaPajak;
+  final double tarifPajak;
+  final double jumlah;
+  final String model; // 'Inclusive' | 'Exclusive' | 'Compound'
+
+  const RincianPajakTransaksi({
+    this.id,
+    required this.namaPajak,
+    required this.tarifPajak,
+    required this.jumlah,
+    required this.model,
+  });
+
+  factory RincianPajakTransaksi.fromJson(Map<String, dynamic> json) {
+    return RincianPajakTransaksi(
+      id: json['_id'] as String?,
+      namaPajak: json['namaPajak'] as String? ?? '',
+      tarifPajak: (json['tarifPajak'] as num?)?.toDouble() ?? 0,
+      jumlah: (json['jumlah'] as num?)?.toDouble() ?? 0,
+      model: json['model'] as String? ?? 'Exclusive',
+    );
+  }
+
+  String get tarifLabel => '${tarifPajak.toStringAsFixed(tarifPajak.truncateToDouble() == tarifPajak ? 0 : 1)}%';
 }

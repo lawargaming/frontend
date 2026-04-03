@@ -38,6 +38,37 @@ class Pajak {
     }
   }
 
+  String get modelLabelId {
+    switch (modelPerhitungan) {
+      case 1:
+        return 'Inklusif';
+      case 2:
+        return 'Add-on';
+      case 3:
+        return 'Compound';
+      default:
+        return 'Unknown';
+    }
+  }
+
+  String get tipePajakDescription => tipePajak
+      ? 'Diterapkan ke setiap item produk yang memakai pajak ini.'
+      : 'Diterapkan sekali pada total transaksi, bukan per item produk.';
+
+  String get modelDescription {
+    switch (modelPerhitungan) {
+      case 1:
+        return 'Pajak sudah termasuk di dalam harga jual yang tampil.';
+      case 2:
+        return 'Pajak ditambahkan di luar harga dasar saat transaksi.';
+      case 3:
+        return 'Pajak dihitung dari nominal yang sudah kena pajak sebelumnya.';
+      default:
+        return 'Model perhitungan belum diketahui.';
+    }
+  }
+
+  String get prioritasLabel => 'P$prioritas';
   String get tipePajakLabel => tipePajak ? 'Per Produk' : 'Per Transaksi';
   String get statusLabel => statusPajak ? 'Aktif' : 'Non-Aktif';
   String get tarifLabel => '${tarifPajak.toStringAsFixed(tarifPajak.truncateToDouble() == tarifPajak ? 0 : 1)}%';

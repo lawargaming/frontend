@@ -21,6 +21,7 @@ import 'package:produk_coba_coba/src/shared/widgets/navigation/master_sidebar.da
 
 // Widget
 import 'package:produk_coba_coba/src/pajak/screens/tambah_pajak_widget.dart';
+import 'package:produk_coba_coba/src/pajak/screens/simulasi_pajak_widget.dart';
 
 import '../../shared/widgets/app_overlay_dialog.dart';
 
@@ -39,6 +40,7 @@ class PajakScreenArguments {
 // =============================================================================
 class _Config {
   static const double tabletBreakpoint = 800.0;
+  static const double phoneBreakpoint = 600.0;
   static const double sidebarWidth = 270.0;
   static const Duration animDuration = Duration(milliseconds: 350);
   static const Curve animCurve = Curves.easeInOutCubicEmphasized;
@@ -51,7 +53,6 @@ class _Colors {
   static const Color rowAlt = Color(0xFFF9F9F9);
   static const Color border = Color(0xFFE8E8E8);
   static const Color activeGreen = Color(0xFF4CAF50);
-  static const Color inactiveRed = Color(0xFFE57373);
 }
 
 // =============================================================================
@@ -64,6 +65,12 @@ class PajakScreen extends StatefulWidget {
   State<PajakScreen> createState() => _PajakScreenState();
 }
 
+enum _PajakTypeFilter {
+  all,
+  produk,
+  transaksi,
+}
+
 class _PajakScreenState extends State<PajakScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final PajakService _pajakService = PajakService();
@@ -72,6 +79,18 @@ class _PajakScreenState extends State<PajakScreen> {
   List<Pajak> _listPajak = [];
   bool _isLoading = true;
   String? _error;
+  _PajakTypeFilter _selectedTypeFilter = _PajakTypeFilter.all;
+
+  List<Pajak> get _filteredListPajak {
+    switch (_selectedTypeFilter) {
+      case _PajakTypeFilter.all:
+        return _listPajak;
+      case _PajakTypeFilter.produk:
+        return _listPajak.where((item) => item.tipePajak).toList();
+      case _PajakTypeFilter.transaksi:
+        return _listPajak.where((item) => !item.tipePajak).toList();
+    }
+  }
 
   @override
   void initState() {
@@ -181,6 +200,7 @@ class _PajakScreenState extends State<PajakScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isLargeScreen = constraints.maxWidth >= _Config.tabletBreakpoint;
+        final isPhone = constraints.maxWidth < _Config.phoneBreakpoint;
 
         final sidebar = MasterSidebar(
           tenant: widget.args.tenant,
@@ -216,7 +236,7 @@ class _PajakScreenState extends State<PajakScreen> {
                   child: Column(
                     children: [
                       _buildDesktopHeader(),
-                      Expanded(child: _buildContent(isLargeScreen)),
+                      Expanded(child: _buildContent(isLargeScreen, isPhone: false)),
                     ],
                   ),
                 ),
@@ -234,14 +254,17 @@ class _PajakScreenState extends State<PajakScreen> {
             elevation: 0,
           ),
           drawer: Drawer(width: constraints.maxWidth * 0.85, child: sidebar),
-          body: _buildContent(isLargeScreen),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openForm(),
-            icon: const Icon(Icons.add),
-            label: const Text('Tambah Pajak'),
-            backgroundColor: const Color(0xFF333333),
-            foregroundColor: Colors.white,
-          ),
+          body: _buildContent(isLargeScreen, isPhone: isPhone),
+          bottomNavigationBar: isPhone ? _buildPhoneBottomActionBar() : null,
+          floatingActionButton: isPhone
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _openForm(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tambah Pajak'),
+                  backgroundColor: const Color(0xFF333333),
+                  foregroundColor: Colors.white,
+                ),
         );
       },
     );
@@ -294,12 +317,19 @@ class _PajakScreenState extends State<PajakScreen> {
   }
 
   // ─── CONTENT AREA ───
-  Widget _buildContent(bool isLargeScreen) {
+  Widget _buildContent(bool isLargeScreen, {required bool isPhone}) {
+    final visiblePajak = isPhone ? _filteredListPajak : _listPajak;
+
     return RefreshIndicator(
       onRefresh: _fetchPajak,
       child: SingleChildScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(isLargeScreen ? 28 : 16, isLargeScreen ? 28 : 16, isLargeScreen ? 28 : 16, isLargeScreen ? 28 : 100),
+        padding: EdgeInsets.fromLTRB(
+          isLargeScreen ? 28 : 16,
+          isLargeScreen ? 28 : 16,
+          isLargeScreen ? 28 : 16,
+          isLargeScreen ? 16 : isPhone ? 20 : 100,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -307,7 +337,7 @@ class _PajakScreenState extends State<PajakScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                if (isLargeScreen)
+                if (isLargeScreen) ...[
                   ElevatedButton.icon(
                     onPressed: () => _openForm(),
                     icon: const Icon(Icons.add, size: 18),
@@ -320,9 +350,32 @@ class _PajakScreenState extends State<PajakScreen> {
                       elevation: 0,
                     ),
                   ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => _openSimulasiSheet(),
+                    icon: const Icon(Icons.calculate_rounded, size: 18),
+                    label: Text('Simulasi Pajak', style: AppTextStyles.dmSansW600),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF333333),
+                      side: const BorderSide(color: Color(0xFF333333)),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 24),
+
+            // ── SIMULASI PANEL (embed di desktop/tablet) ──
+            if (isLargeScreen) ...[
+              SimulasiPajakWidget(tenantID: widget.args.tenant.id),
+              const SizedBox(height: 28),
+            ],
+            if (isPhone && _listPajak.isNotEmpty) ...[
+              _buildTypeFilterSection(),
+              const SizedBox(height: 20),
+            ],
 
             // Table or Loading/Error state
             if (_isLoading)
@@ -331,8 +384,10 @@ class _PajakScreenState extends State<PajakScreen> {
               _buildErrorState()
             else if (_listPajak.isEmpty)
               _buildEmptyState()
+            else if (visiblePajak.isEmpty)
+              _buildFilteredEmptyState()
             else
-              _buildTable(isLargeScreen),
+              _buildTable(isLargeScreen, isPhone: isPhone),
           ],
         ),
       ),
@@ -340,13 +395,15 @@ class _PajakScreenState extends State<PajakScreen> {
   }
 
   // ─── TABLE / LIST ───
-  Widget _buildTable(bool isLargeScreen) {
+  Widget _buildTable(bool isLargeScreen, {required bool isPhone}) {
     if (!isLargeScreen) {
+      final visiblePajak = isPhone ? _filteredListPajak : _listPajak;
+
       // Modern Mobile List View
       return Column(
-        children: List.generate(_listPajak.length, (index) {
-          final pajak = _listPajak[index];
-          return _buildMobileCard(pajak);
+        children: List.generate(visiblePajak.length, (index) {
+          final pajak = visiblePajak[index];
+          return isPhone ? _buildPhoneCard(pajak) : _buildMobileCard(pajak);
         }),
       );
     }
@@ -399,7 +456,362 @@ class _PajakScreenState extends State<PajakScreen> {
     );
   }
 
-  // ─── MOBILE CARD VIEW (PREMIUM ENTERPRISE UI) ───
+  Widget _buildTypeFilterSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Kategori Tipe Pajak',
+          style: AppTextStyles.dmSans13w600Header,
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          child: Row(
+            children: _PajakTypeFilter.values.map((filter) {
+              final isSelected = filter == _selectedTypeFilter;
+
+              return Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _selectedTypeFilter = filter),
+                  borderRadius: BorderRadius.circular(10),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: isSelected ? const Color(0xFF333333) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      _filterLabel(filter),
+                      style: AppTextStyles.dmSans13w600.copyWith(
+                        color: isSelected ? Colors.white : const Color(0xFF6B7280),
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _filterLabel(_PajakTypeFilter filter) {
+    switch (filter) {
+      case _PajakTypeFilter.all:
+        return 'Semua';
+      case _PajakTypeFilter.produk:
+        return 'Produk';
+      case _PajakTypeFilter.transaksi:
+        return 'Transaksi';
+    }
+  }
+
+  // ── Buka Simulasi Sheet ──
+  void _openSimulasiSheet() {
+    showSimulasiPajakSheet(context, tenantID: widget.args.tenant.id);
+  }
+
+  Widget _buildPhoneBottomActionBar() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(
+            top: BorderSide(color: Color(0xFFE5E7EB)),
+          ),
+        ),
+        child: Row(
+          children: [
+            // Tombol Simulasi
+            Expanded(
+              flex: 2,
+              child: OutlinedButton.icon(
+                onPressed: _openSimulasiSheet,
+                icon: const Icon(Icons.calculate_rounded, size: 18),
+                label: Text('Simulasi', style: AppTextStyles.dmSans13w600),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF333333),
+                  side: const BorderSide(color: Color(0xFFD1D5DB)),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            // Tombol Tambah
+            Expanded(
+              flex: 3,
+              child: ElevatedButton.icon(
+                onPressed: () => _openForm(),
+                icon: const Icon(Icons.add_rounded, size: 20),
+                label: Text('Tambah Pajak', style: AppTextStyles.dmSansW600),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF333333),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  elevation: 0,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilteredEmptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(36),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _Colors.border),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.filter_alt_off_outlined, size: 52, color: Colors.grey[350]),
+          const SizedBox(height: 14),
+          Text(
+            'Belum ada pajak pada kategori ${_filterLabel(_selectedTypeFilter).toLowerCase()}',
+            style: AppTextStyles.dmSans16w600.copyWith(color: Colors.grey[600]),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Coba pindah kategori atau tambahkan pajak baru.',
+            style: AppTextStyles.dmSans13.copyWith(color: Colors.grey[500]),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── PHONE CARD VIEW (SIMPLE MOBILE UI) ───
+  Widget _buildPhoneCard(Pajak pajak) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: () => _openForm(existing: pajak),
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        pajak.namaPajak,
+                        style: AppTextStyles.dmSans16w600.copyWith(
+                          color: const Color(0xFF111827),
+                          height: 1.25,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    _buildPhoneStatusChip(pajak),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildPhoneBadge(
+                      icon: Icons.percent_rounded,
+                      label: pajak.tarifLabel,
+                    ),
+                    _buildPhoneBadge(
+                      icon: Icons.flag_rounded,
+                      label: pajak.prioritasLabel,
+                    ),
+                  ],
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Divider(height: 1, color: Color(0xFFE5E7EB)),
+                ),
+                _buildPhoneInfoRow(
+                  title: 'Tipe Pajak',
+                  value: pajak.tipePajakLabel,
+                  description: pajak.tipePajakDescription,
+                ),
+                const SizedBox(height: 12),
+                _buildPhoneInfoRow(
+                  title: 'Model Hitung',
+                  value: pajak.modelLabelId,
+                  description: pajak.modelDescription,
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildPhoneActionButton(
+                        icon: Icons.edit_outlined,
+                        label: 'Edit',
+                        onTap: () => _openForm(existing: pajak),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _buildPhoneActionButton(
+                        icon: Icons.delete_outline_rounded,
+                        label: 'Hapus',
+                        onTap: () => _deletePajak(pajak),
+                        isDanger: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhoneBadge({
+    required IconData icon,
+    required String label,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3F4F6),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: const Color(0xFF4B5563)),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: AppTextStyles.w600_12.copyWith(color: const Color(0xFF111827)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPhoneStatusChip(Pajak pajak) {
+    final foregroundColor = pajak.statusPajak ? const Color(0xFF2E7D32) : const Color(0xFFC62828);
+    final backgroundColor = pajak.statusPajak ? const Color(0xFFE8F5E9) : const Color(0xFFFEEBEE);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        pajak.statusLabel,
+        style: AppTextStyles.w600_12.copyWith(color: foregroundColor),
+      ),
+    );
+  }
+
+  Widget _buildPhoneInfoRow({
+    required String title,
+    required String value,
+    required String description,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: AppTextStyles.dmSans13w600Header,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                value,
+                style: AppTextStyles.w600_12.copyWith(color: const Color(0xFF111827)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          description,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: const Color(0xFF6B7280),
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPhoneActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool isDanger = false,
+  }) {
+    final foregroundColor = isDanger ? const Color(0xFFC62828) : const Color(0xFF374151);
+    final borderColor = isDanger ? const Color(0xFFF5C2C7) : const Color(0xFFD1D5DB);
+
+    return OutlinedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 18, color: foregroundColor),
+      label: Text(
+        label,
+        style: AppTextStyles.dmSans13w600.copyWith(color: foregroundColor),
+      ),
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        side: BorderSide(color: borderColor),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
+  // ─── COMPACT CARD VIEW (TABLET / SMALL DESKTOP) ───
   Widget _buildMobileCard(Pajak pajak) {
     final modelLabel = pajak.modelPerhitungan == 1
         ? 'Inklusif'
@@ -420,8 +832,8 @@ class _PajakScreenState extends State<PajakScreen> {
         child: InkWell(
           onTap: () => _openForm(existing: pajak),
           borderRadius: BorderRadius.circular(20),
-          highlightColor: Colors.grey.withOpacity(0.05),
-          splashColor: Colors.grey.withOpacity(0.1),
+          highlightColor: Colors.grey.withValues(alpha: 0.05),
+          splashColor: Colors.grey.withValues(alpha: 0.1),
           child: Padding(
             padding: const EdgeInsets.all(20.0),
             child: Column(
@@ -437,7 +849,7 @@ class _PajakScreenState extends State<PajakScreen> {
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF1B1B1B).withOpacity(0.04),
+                              color: const Color(0xFF1B1B1B).withValues(alpha: 0.04),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(Icons.receipt_long_rounded, size: 20, color: Color(0xFF1B1B1B)),
@@ -504,13 +916,13 @@ class _PajakScreenState extends State<PajakScreen> {
                   child: Row(
                     children: [
                       _buildMobileAttributeCard(Icons.percent_rounded, 'Tarif', pajak.tarifLabel),
-                      Container(width: 1, height: 32, color: Colors.grey.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 16)),
+                      Container(width: 1, height: 32, color: Colors.grey.withValues(alpha: 0.2), margin: const EdgeInsets.symmetric(horizontal: 16)),
                       _buildMobileAttributeCard(
                         pajak.tipePajak ? Icons.inventory_2_rounded : Icons.receipt_rounded,
                         'Tipe',
                         pajak.tipePajakLabel,
                       ),
-                      Container(width: 1, height: 32, color: Colors.grey.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 16)),
+                      Container(width: 1, height: 32, color: Colors.grey.withValues(alpha: 0.2), margin: const EdgeInsets.symmetric(horizontal: 16)),
                       _buildMobileAttributeCard(Icons.layers_rounded, 'Model', modelLabel),
                     ],
                   ),
@@ -674,8 +1086,8 @@ class _PajakScreenState extends State<PajakScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
                   color: pajak.statusPajak
-                      ? _Colors.activeGreen.withOpacity(0.1)
-                      : Colors.grey.withOpacity(0.1),
+                      ? _Colors.activeGreen.withValues(alpha: 0.1)
+                      : Colors.grey.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -748,7 +1160,7 @@ class _PajakScreenState extends State<PajakScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.red.withOpacity(0.3)),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [

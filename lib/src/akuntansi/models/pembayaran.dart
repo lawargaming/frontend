@@ -1,25 +1,32 @@
 // [FILE: lib/src/akuntansi/models/pembayaran.dart]
-// Manual fromJson/toJson - no build_runner needed
+// Model Pembayaran — selaras dengan backend _formatOutput()
+// Fields: tenantID, akunKasID, penjualanID, metodePembayaranID,
+//         noReferensi, tanggalBayar, gatewayPaymentID, qrString,
+//         jumlahBayar, status, catatan
 
 class Pembayaran {
   final String? id;
   final String? tenantID;
   final String penjualanID;
   final String metodePembayaranID;
+  final String? akunKasID;           // Wajib jika status PAID
   final double jumlahBayar;
-  final String status; // 'PENDING', 'PAID', 'FAILED'
-  final String? namaMetodePembayaran; // Populated field
-  final String? kategoriMetode; // tunai / non-tunai
+  final String status;               // PAID | PENDING | EXPIRED | FAILED
+  final String? namaMetodePembayaran;
+  final String? kategoriMetode;      // tunai / non-tunai
   final DateTime? tanggalBayar;
   final String? catatan;
-  final String? noReferensi; // No. Faktur dari penjualan
-  final String? namaPelanggan; // Nama pelanggan dari penjualan
+  final String? noReferensi;
+  final String? namaPelanggan;
+  final String? gatewayPaymentID;    // ID dari payment gateway (Xendit, dll)
+  final String? qrString;           // String QRIS untuk pembayaran
 
   Pembayaran({
     this.id,
     this.tenantID,
     required this.penjualanID,
     required this.metodePembayaranID,
+    this.akunKasID,
     required this.jumlahBayar,
     this.status = 'PENDING',
     this.namaMetodePembayaran,
@@ -28,10 +35,11 @@ class Pembayaran {
     this.catatan,
     this.noReferensi,
     this.namaPelanggan,
+    this.gatewayPaymentID,
+    this.qrString,
   });
 
   factory Pembayaran.fromJson(Map<String, dynamic> json) {
-    // Robust numerik parsing untuk field jumlahBayar
     double parseDouble(dynamic value) {
       if (value == null) return 0;
       if (value is num) return value.toDouble();
@@ -61,6 +69,7 @@ class Pembayaran {
       tenantID: json['tenantID'] as String?,
       penjualanID: json['penjualanID'] as String? ?? '',
       metodePembayaranID: json['metodePembayaranID'] as String? ?? '',
+      akunKasID: json['akunKasID'] as String?,
       jumlahBayar: parseDouble(json['jumlahBayar']),
       status: json['status'] as String? ?? 'PENDING',
       namaMetodePembayaran: namaMetode,
@@ -71,6 +80,8 @@ class Pembayaran {
       catatan: json['catatan'] as String?,
       noReferensi: noRef,
       namaPelanggan: namaPelanggan,
+      gatewayPaymentID: json['gatewayPaymentID'] as String?,
+      qrString: json['qrString'] as String?,
     );
   }
 
@@ -79,7 +90,16 @@ class Pembayaran {
     'metodePembayaranID': metodePembayaranID,
     'jumlahBayar': jumlahBayar,
     'status': status,
+    if (akunKasID != null) 'akunKasID': akunKasID,
     if (tanggalBayar != null) 'tanggalBayar': tanggalBayar!.toUtc().toIso8601String(),
     if (catatan != null && catatan!.isNotEmpty) 'catatan': catatan,
+    if (gatewayPaymentID != null) 'gatewayPaymentID': gatewayPaymentID,
+    if (qrString != null) 'qrString': qrString,
   };
+
+  /// Helper: true jika status pembayaran sukses
+  bool get isPaid => status == 'PAID';
+
+  /// Helper: true jika masih menunggu
+  bool get isPending => status == 'PENDING';
 }

@@ -13,6 +13,8 @@ import 'package:produk_coba_coba/src/akuntansi/models/akun_kas.dart';
 import 'package:produk_coba_coba/services/pembayaran_service.dart';
 import 'package:produk_coba_coba/services/accounting_service.dart';
 import 'package:produk_coba_coba/src/core/utils/logger.dart';
+import 'package:produk_coba_coba/src/core/errors/exceptions.dart';
+import 'package:produk_coba_coba/src/shared/widgets/app_overlay_dialog.dart';
 
 // =============================================================================
 // DATA MODELS — passed from InvoiceScreen
@@ -383,12 +385,14 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
         isLoadingMetode: _isLoadingMetode,
         onSubmitPayment: ({
           required String metodePembayaranID,
+          required String akunKasID,
           required double jumlahBayar,
           required DateTime tanggalBayar,
         }) async {
           await _svc.createPembayaran(
             penjualanID: widget.data.id!,
             metodePembayaranID: metodePembayaranID,
+            akunKasID: akunKasID,
             jumlahBayar: jumlahBayar,
             tanggalBayar: tanggalBayar,
           );
@@ -664,7 +668,9 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
       _lbl('Tanggal Bayar'), const Gap(8),
       InkWell(
         onTap: () async {
-          final p = await showDatePicker(context: context, initialDate: _tanggalBayar, firstDate: DateTime(2000), lastDate: DateTime(2100));
+          final now = DateTime.now();
+          final minDate = DateTime(now.year, now.month - 3, 1);
+          final p = await showDatePicker(context: context, initialDate: _tanggalBayar, firstDate: minDate, lastDate: now);
           if (p != null) setState(() => _tanggalBayar = p);
         },
         borderRadius: BorderRadius.circular(10),
@@ -728,22 +734,42 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
   Future<void> _desktopSubmit() async {
     final sisa = widget.data.sisaTagihan;
     final bayar = double.tryParse(_jumlahCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    void err(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m), backgroundColor: _C.accentRed, behavior: SnackBarBehavior.floating));
-    if (bayar <= 0) { err('Jumlah harus lebih dari 0'); return; }
-    if (bayar > sisa) { err('Jumlah melebihi sisa tagihan'); return; }
-    if (_selectedMetode == null) { err('Pilih metode pembayaran'); return; }
-    if (widget.data.id == null || widget.data.id!.isEmpty) { err('ID Invoice tidak ditemukan'); return; }
+
+    void showValidationError(String m) {
+      if (!mounted) return;
+      AppOverlayDialog.showWarning(context, title: 'Validasi', message: m);
+    }
+
+    if (bayar <= 0) { showValidationError('Jumlah harus lebih dari 0'); return; }
+    if (bayar > sisa) { showValidationError('Jumlah melebihi sisa tagihan (Rp ${sisa.round()})'); return; }
+    if (_selectedMetode == null) { showValidationError('Pilih metode pembayaran terlebih dahulu'); return; }
+    if (widget.data.id == null || widget.data.id!.isEmpty) { showValidationError('ID Invoice tidak ditemukan'); return; }
+
+    // Resolve akunKasID dari metode pembayaran yang dipilih
+    final akunKasID = _selectedMetode!.akunKasID;
+    if (akunKasID == null || akunKasID.isEmpty) {
+      showValidationError('Metode pembayaran "${_selectedMetode!.namaPembayaran}" belum terhubung ke Akun Kas. Silakan atur di pengaturan.');
+      return;
+    }
 
     setState(() => _isSubmitting = true);
     try {
       final combined = DateTime(_tanggalBayar.year, _tanggalBayar.month, _tanggalBayar.day, _waktuBayar.hour, _waktuBayar.minute);
-      await _svc.createPembayaran(penjualanID: widget.data.id!, metodePembayaranID: _selectedMetode!.id!, jumlahBayar: bayar, tanggalBayar: combined);
+      await _svc.createPembayaran(
+        penjualanID: widget.data.id!,
+        metodePembayaranID: _selectedMetode!.id!,
+        akunKasID: akunKasID,
+        jumlahBayar: bayar,
+        tanggalBayar: combined,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Pembayaran berhasil dicatat!'), backgroundColor: _C.accentGreen));
         Navigator.of(context).popUntil((route) => route.settings.name == '/invoice' || route.isFirst);
       }
+    } on ServerException catch (e) {
+      if (mounted) AppOverlayDialog.showError(context, title: 'Gagal Menyimpan', message: e.message);
     } catch (e) {
-      err(e.toString().replaceAll('Exception: ', ''));
+      if (mounted) AppOverlayDialog.showError(context, title: 'Error', message: e.toString().replaceAll('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -836,6 +862,7 @@ class _PaymentBottomSheet extends StatefulWidget {
   final bool isLoadingMetode;
   final Future<void> Function({
     required String metodePembayaranID,
+    required String akunKasID,
     required double jumlahBayar,
     required DateTime tanggalBayar,
   }) onSubmitPayment;
@@ -1139,7 +1166,9 @@ class _PaymentBottomSheetState extends State<_PaymentBottomSheet> {
                 _fLabel('Tanggal Bayar'), const Gap(8),
                 InkWell(
                   onTap: () async {
-                    final p = await showDatePicker(context: context, initialDate: _tanggalBayar, firstDate: DateTime(2000), lastDate: DateTime(2100));
+                    final now = DateTime.now();
+                    final minDate = DateTime(now.year, now.month - 3, 1);
+                    final p = await showDatePicker(context: context, initialDate: _tanggalBayar, firstDate: minDate, lastDate: now);
                     if (p != null) setState(() => _tanggalBayar = p);
                   },
                   borderRadius: BorderRadius.circular(10),
@@ -1252,18 +1281,30 @@ class _PaymentBottomSheetState extends State<_PaymentBottomSheet> {
   Future<void> _handleSubmit() async {
     final sisa  = widget.data.sisaTagihan;
     final bayar = double.tryParse(_jumlahCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    void err(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m), backgroundColor: _C.accentRed, behavior: SnackBarBehavior.floating));
 
-    if (bayar <= 0)   { err('Jumlah bayar harus lebih dari 0'); return; }
-    if (bayar > sisa)  { err('Jumlah melebihi sisa tagihan'); return; }
-    if (_selectedMetode == null) { err('Pilih metode pembayaran'); return; }
-    if (widget.data.id == null || widget.data.id!.isEmpty) { err('ID Invoice tidak tersedia. Buka ulang dari daftar.'); return; }
+    void showValidationError(String m) {
+      if (!mounted) return;
+      AppOverlayDialog.showWarning(context, title: 'Validasi', message: m);
+    }
+
+    if (bayar <= 0)   { showValidationError('Jumlah bayar harus lebih dari 0'); return; }
+    if (bayar > sisa)  { showValidationError('Jumlah melebihi sisa tagihan (Rp ${sisa.round()})'); return; }
+    if (_selectedMetode == null) { showValidationError('Pilih metode pembayaran terlebih dahulu'); return; }
+    if (widget.data.id == null || widget.data.id!.isEmpty) { showValidationError('ID Invoice tidak tersedia. Buka ulang dari daftar.'); return; }
+
+    // Resolve akunKasID dari metode pembayaran yang dipilih
+    final akunKasID = _selectedMetode!.akunKasID;
+    if (akunKasID == null || akunKasID.isEmpty) {
+      showValidationError('Metode pembayaran "${_selectedMetode!.namaPembayaran}" belum terhubung ke Akun Kas.');
+      return;
+    }
 
     setState(() => _isSubmitting = true);
     try {
       final combined = DateTime(_tanggalBayar.year, _tanggalBayar.month, _tanggalBayar.day, _waktuBayar.hour, _waktuBayar.minute);
       await widget.onSubmitPayment(
         metodePembayaranID: _selectedMetode!.id!,
+        akunKasID: akunKasID,
         jumlahBayar: bayar,
         tanggalBayar: combined,
       );
@@ -1271,8 +1312,10 @@ class _PaymentBottomSheetState extends State<_PaymentBottomSheet> {
         Navigator.pop(context);
         widget.onSuccess();
       }
+    } on ServerException catch (e) {
+      if (mounted) AppOverlayDialog.showError(context, title: 'Gagal Menyimpan', message: e.message);
     } catch (e) {
-      err(e.toString().replaceAll('Exception: ', ''));
+      if (mounted) AppOverlayDialog.showError(context, title: 'Error', message: e.toString().replaceAll('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

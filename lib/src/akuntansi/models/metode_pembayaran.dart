@@ -25,12 +25,19 @@ class MetodePembayaran {
   });
 
   factory MetodePembayaran.fromJson(Map<String, dynamic> json) {
-    // Extract namaAkunKas from populated dataAkunKas object safely
+    // Extract namaAkunKas & akunKasID dari populated dataAkunKas object
+    // Backend mengirim: { dataAkunKas: { _id: "...", namaAkun: "..." } }
+    // BUKAN: { akunKasID: "..." } di top-level
     String? namaAkunKas;
+    String? akunKasID;
     final dataAkunKas = json['dataAkunKas'];
     if (dataAkunKas is Map<String, dynamic>) {
       namaAkunKas = dataAkunKas['namaAkun'] as String?;
+      // Primary: ambil dari dataAkunKas._id (populated object)
+      akunKasID = dataAkunKas['_id'] as String?;
     }
+    // Fallback: jika backend kirim akunKasID langsung sebagai string (tidak di-populate)
+    akunKasID ??= json['akunKasID'] as String?;
 
     return MetodePembayaran(
       id: json['_id'] as String?,
@@ -41,7 +48,7 @@ class MetodePembayaran {
       xenditChannelCode: json['xenditChannelCode'] as String?,
       isActive: json['isActive'] as bool? ?? true,
       namaAkunKas: namaAkunKas,
-      akunKasID: json['akunKasID'] as String?,
+      akunKasID: akunKasID,       // ← pakai variable yg sudah di-extract dari dataAkunKas._id
     );
   }
 

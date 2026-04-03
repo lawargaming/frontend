@@ -149,13 +149,13 @@ class AccountingService extends BaseApiService {
     }
   }
 
-  /// Void penjualan — set statusPenjualan & statusBayar to VOID
-  Future<Penjualan> voidPenjualan(String id) async {
+  /// Void penjualan — menghapus record penjualan dari database.
+  /// Backend hanya menerima statusPenjualan DRAFT/FINAL, tidak ada status VOID.
+  /// Untuk "void" invoice, kita hapus record-nya via DELETE endpoint.
+  Future<void> voidPenjualan(String id) async {
     try {
-      final response = await dio.put('$_pathPenjualan/$id', data: {
-        'statusPenjualan': 'VOID',
-      });
-      return Penjualan.fromJson(unwrapData(response.data));
+      await dio.delete('$_pathPenjualan/$id');
+      Log.s('AccountingService', 'Penjualan $id berhasil dihapus (void)');
     } catch (e) {
       Log.e('AccountingService', 'voidPenjualan Error', error: e);
       throw ServerException(_parseError(e, 'Gagal void Penjualan'));

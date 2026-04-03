@@ -131,13 +131,50 @@ class _InvoiceDashboardScreenState extends State<InvoiceDashboardScreen> {
 
   Future<void> _voidInvoice(Penjualan inv) async {
     if (_isVoiding || inv.id == null) return;
+
+    // Jika invoice sudah PAID, tidak bisa void langsung
+    // Harus hapus pembayaran dulu dari Riwayat Pembayaran
+    if (inv.statusBayar.toUpperCase() == 'PAID' ||
+        inv.statusBayar.toUpperCase() == 'PARTIAL') {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: Row(children: [
+              const Icon(Icons.info_outline_rounded, color: _C.accentOrange, size: 28),
+              const SizedBox(width: 12),
+              Expanded(child: Text('Tidak Dapat Void', style: AppTextStyles.heading6.copyWith(fontWeight: FontWeight.w700, color: _C.primaryBlack))),
+            ]),
+            content: Text(
+              'Invoice ${inv.noReferensi ?? ''} sudah memiliki pembayaran.\n\nUntuk membatalkan invoice ini, harap hapus dulu pembayarannya melalui menu Riwayat Pembayaran.',
+              style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _C.accentBlue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text('Mengerti', style: AppTextStyles.w600_13.copyWith(color: Colors.white)),
+              ),
+            ],
+          ),
+        );
+      }
+      return;
+    }
+
+    // Invoice UNPAID — aman untuk dihapus (tidak ada pembayaran)
     setState(() => _isVoiding = true);
     try {
       await _accountingService.voidPenjualan(inv.id!);
       Log.s('InvoiceDashboard', 'Invoice ${inv.noReferensi} berhasil divoid');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Invoice ${inv.noReferensi ?? ''} berhasil divoid', style: AppTextStyles.dmSansW600),
+          content: Text('Invoice ${inv.noReferensi ?? ''} berhasil dihapus', style: AppTextStyles.dmSansW600),
           backgroundColor: _C.accentGreen,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -148,7 +185,7 @@ class _InvoiceDashboardScreenState extends State<InvoiceDashboardScreen> {
       Log.e('InvoiceDashboard', 'Gagal void invoice', error: e);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Gagal void: $e', style: AppTextStyles.dmSansW600),
+          content: Text('Gagal hapus invoice: $e', style: AppTextStyles.dmSansW600),
           backgroundColor: _C.accentRed,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -158,6 +195,7 @@ class _InvoiceDashboardScreenState extends State<InvoiceDashboardScreen> {
       if (mounted) setState(() => _isVoiding = false);
     }
   }
+
 
   // ===========================================================================
   // MOBILE ACTION SHEET
@@ -617,6 +655,57 @@ class _InvoiceDashboardScreenState extends State<InvoiceDashboardScreen> {
     return NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0).format(value);
   }
 
+  /// Bangun InvoiceTaxItem dari data penjualan.
+  /// Backend terkadang mengirim `pajakTransaksi[].jumlah = 0` meskipun
+  /// `jumlahPajakTransaksi` totalnya benar (misal 1650).
+  /// Fungsi ini menghitung ulang jumlah per pajak secara proporsional.
+  List<InvoiceTaxItem> _buildTaxItems(Penjualan inv) {
+    if (inv.pajakTransaksi.isEmpty) return [];
+
+    final totalPajakTrx = inv.jumlahPajakTransaksi;
+    final entries = inv.pajakTransaksi;
+
+    // Cek apakah semua jumlah = 0 (Bug backend: jumlah tidak di-set)
+    final allZero = entries.every((t) {
+      final j = t['jumlah'];
+      return j == null || (j is num && j == 0);
+    });
+
+    if (allZero && totalPajakTrx > 0 && entries.isNotEmpty) {
+      // Hitung subtotal produk (sebelum pajak transaksi)
+      final subtotal = inv.itemPenjualan.fold<double>(0, (s, ip) => s + ip.totalharga);
+
+      // Hitung total tarif untuk distribusi proporsional
+      double totalTarif = 0;
+      for (final t in entries) {
+        final tarif = (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0.0;
+        totalTarif += tarif;
+      }
+
+      return entries.map((t) {
+        final tarif = (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0.0;
+        // Distribusi proporsional berdasarkan tarif
+        final jumlah = totalTarif > 0
+            ? (totalPajakTrx * (tarif / totalTarif)).round()
+            : (subtotal * tarif / 100).round();
+        return InvoiceTaxItem(
+          namaPajak: t['namaPajak']?.toString() ?? 'Pajak',
+          tarif: tarif,
+          model: t['model']?.toString() ?? 'Eksklusif',
+          jumlah: jumlah,
+        );
+      }).toList();
+    }
+
+    // Normal case: backend sudah kirim jumlah yang benar
+    return entries.map((t) => InvoiceTaxItem(
+      namaPajak: t['namaPajak']?.toString() ?? 'Pajak',
+      tarif: (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0,
+      model: t['model']?.toString() ?? 'Eksklusif',
+      jumlah: (t['jumlah'] is num) ? (t['jumlah'] as num).round() : 0,
+    )).toList();
+  }
+
   void _openInvoiceDetail(Penjualan inv) {
     HapticFeedback.lightImpact();
 
@@ -661,12 +750,9 @@ class _InvoiceDashboardScreenState extends State<InvoiceDashboardScreen> {
         pajak: ip.jumlahPajak.round(),
         totalHargaItem: ip.totalharga.round(),
       )).toList(),
-      taxes: inv.pajakTransaksi.map((t) => InvoiceTaxItem(
-        namaPajak: t['namaPajak']?.toString() ?? 'Pajak',
-        tarif: (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0,
-        model: t['model']?.toString() ?? 'Eksklusif',
-        jumlah: (t['jumlah'] is num) ? (t['jumlah'] as num).round() : 0,
-      )).toList(),
+      // Map pajak transaksi — handle backend yang kirim jumlah=0 per entry
+      // tapi punya jumlahPajakTransaksi total yang benar
+      taxes: _buildTaxItems(inv),
     );
 
     Navigator.push(

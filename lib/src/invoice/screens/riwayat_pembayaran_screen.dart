@@ -76,6 +76,42 @@ class _RiwayatPembayaranScreenState extends State<RiwayatPembayaranScreen> {
     }
   }
 
+  /// Bangun InvoiceTaxItem — recalculate jumlah jika backend kirim 0
+  List<InvoiceTaxItem> _buildTaxItems(Penjualan inv) {
+    if (inv.pajakTransaksi.isEmpty) return [];
+    final totalPajakTrx = inv.jumlahPajakTransaksi;
+    final entries = inv.pajakTransaksi;
+    final allZero = entries.every((t) {
+      final j = t['jumlah'];
+      return j == null || (j is num && j == 0);
+    });
+    if (allZero && totalPajakTrx > 0 && entries.isNotEmpty) {
+      final subtotal = inv.itemPenjualan.fold<double>(0, (s, ip) => s + ip.totalharga);
+      double totalTarif = 0;
+      for (final t in entries) {
+        totalTarif += (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0.0;
+      }
+      return entries.map((t) {
+        final tarif = (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0.0;
+        final jumlah = totalTarif > 0
+            ? (totalPajakTrx * (tarif / totalTarif)).round()
+            : (subtotal * tarif / 100).round();
+        return InvoiceTaxItem(
+          namaPajak: t['namaPajak']?.toString() ?? 'Pajak',
+          tarif: tarif,
+          model: t['model']?.toString() ?? 'Eksklusif',
+          jumlah: jumlah,
+        );
+      }).toList();
+    }
+    return entries.map((t) => InvoiceTaxItem(
+      namaPajak: t['namaPajak']?.toString() ?? 'Pajak',
+      tarif: (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0,
+      model: t['model']?.toString() ?? 'Eksklusif',
+      jumlah: (t['jumlah'] is num) ? (t['jumlah'] as num).round() : 0,
+    )).toList();
+  }
+
   // ===========================================================================
   // VOID INVOICE (via penjualanID on the payment)
   // ===========================================================================
@@ -87,10 +123,10 @@ class _RiwayatPembayaranScreenState extends State<RiwayatPembayaranScreen> {
         title: Row(children: [
           const Icon(Icons.warning_amber_rounded, color: _C.accentRed, size: 28),
           const SizedBox(width: 12),
-          Expanded(child: Text('Void Invoice', style: AppTextStyles.heading6.copyWith(fontWeight: FontWeight.w700, color: _C.primaryBlack))),
+          Expanded(child: Text('Hapus Pembayaran', style: AppTextStyles.heading6.copyWith(fontWeight: FontWeight.w700, color: _C.primaryBlack))),
         ]),
         content: Text(
-          'Invoice ${pay.noReferensi ?? ''} akan divoid dan tidak dapat dikembalikan. Lanjutkan?',
+          'Pembayaran sebesar Rp ${NumberFormat('#,##0', 'id_ID').format(pay.jumlahBayar)} untuk invoice ${pay.noReferensi ?? ''} akan dihapus.\n\nSaldo akun kas akan dikembalikan dan invoice akan kembali ke status BELUM BAYAR. Lanjutkan?',
           style: AppTextStyles.bodyMedium.copyWith(color: Colors.grey.shade600),
         ),
         actions: [
@@ -99,28 +135,32 @@ class _RiwayatPembayaranScreenState extends State<RiwayatPembayaranScreen> {
             child: Text('Batal', style: AppTextStyles.w600_13.copyWith(color: _C.textGrey)),
           ),
           ElevatedButton(
-            onPressed: () { Navigator.pop(ctx); _voidInvoice(pay); },
+            onPressed: () { Navigator.pop(ctx); _voidPembayaran(pay); },
             style: ElevatedButton.styleFrom(
               backgroundColor: _C.accentRed,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            child: Text('Ya, Void', style: AppTextStyles.w600_13.copyWith(color: Colors.white)),
+            child: Text('Ya, Hapus', style: AppTextStyles.w600_13.copyWith(color: Colors.white)),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _voidInvoice(Pembayaran pay) async {
-    if (_isVoiding || pay.penjualanID.isEmpty) return;
+  /// Void = hapus RECORD PEMBAYARAN (bukan invoice/penjualan)
+  /// Backend otomatis:
+  ///   1. Rollback AkunKas.saldo -= jumlahBayar
+  ///   2. Sync Penjualan → invoice kembali UNPAID jika tidak ada pembayaran lain
+  Future<void> _voidPembayaran(Pembayaran pay) async {
+    if (_isVoiding || pay.id == null || pay.id!.isEmpty) return;
     setState(() => _isVoiding = true);
     try {
-      await _accountingService.voidPenjualan(pay.penjualanID);
-      Log.s('RiwayatPembayaran', 'Invoice ${pay.noReferensi} berhasil divoid');
+      await _pembayaranService.deletePembayaran(pay.id!);
+      Log.s('RiwayatPembayaran', 'Pembayaran ${pay.id} (${pay.noReferensi}) berhasil dihapus');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Invoice ${pay.noReferensi ?? ''} berhasil divoid', style: AppTextStyles.dmSansW600),
+          content: Text('Pembayaran invoice ${pay.noReferensi ?? ''} berhasil dihapus. Invoice kembali ke BELUM BAYAR.', style: AppTextStyles.dmSansW600),
           backgroundColor: _C.accentGreen,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -128,10 +168,10 @@ class _RiwayatPembayaranScreenState extends State<RiwayatPembayaranScreen> {
         _fetchData();
       }
     } catch (e) {
-      Log.e('RiwayatPembayaran', 'Gagal void invoice', error: e);
+      Log.e('RiwayatPembayaran', 'Gagal hapus pembayaran', error: e);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Gagal void: $e', style: AppTextStyles.dmSansW600),
+          content: Text('Gagal hapus pembayaran: $e', style: AppTextStyles.dmSansW600),
           backgroundColor: _C.accentRed,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -181,12 +221,7 @@ class _RiwayatPembayaranScreenState extends State<RiwayatPembayaranScreen> {
           pajak: ip.jumlahPajak.round(),
           totalHargaItem: ip.totalharga.round(),
         )).toList(),
-        taxes: inv.pajakTransaksi.map((t) => InvoiceTaxItem(
-          namaPajak: t['namaPajak']?.toString() ?? 'Pajak',
-          tarif: (t['tarifPajak'] is num) ? (t['tarifPajak'] as num).toDouble() : 0,
-          model: t['model']?.toString() ?? 'Eksklusif',
-          jumlah: (t['jumlah'] is num) ? (t['jumlah'] as num).round() : 0,
-        )).toList(),
+        taxes: _buildTaxItems(inv),
       );
 
       Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetailScreen(data: data)))
